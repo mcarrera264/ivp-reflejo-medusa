@@ -1,0 +1,1324 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  BookOpen,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Eye,
+  EyeOff,
+  Gem,
+  Hand,
+  Info,
+  Landmark,
+  Maximize2,
+  Move,
+  Pause,
+  Play,
+  Presentation,
+  RotateCcw,
+  Shield,
+  Sparkles,
+  Trophy,
+  Volume2,
+  VolumeX,
+  Wand2,
+  Waves
+} from 'lucide-react';
+
+const PHASES = {
+  MuseumIntro: 'MuseumIntro',
+  EnteringArena: 'EnteringArena',
+  Phase1Preparation: 'Phase1Preparation',
+  Phase1GazeWarning: 'Phase1GazeWarning',
+  Phase1GazeAttack: 'Phase1GazeAttack',
+  Phase1Vulnerability: 'Phase1Vulnerability',
+  Phase1Completed: 'Phase1Completed',
+  PhaseTransition: 'PhaseTransition',
+  Phase2Preparation: 'Phase2Preparation',
+  Phase2FinalAttack: 'Phase2FinalAttack',
+  Victory: 'Victory',
+  Defeat: 'Defeat',
+  Respawn: 'Respawn'
+};
+
+const PHASE_ORDER = [
+  PHASES.MuseumIntro,
+  PHASES.EnteringArena,
+  PHASES.Phase1Preparation,
+  PHASES.Phase1GazeWarning,
+  PHASES.Phase1GazeAttack,
+  PHASES.Phase1Vulnerability,
+  PHASES.Phase1Completed,
+  PHASES.PhaseTransition,
+  PHASES.Phase2Preparation,
+  PHASES.Phase2FinalAttack,
+  PHASES.Victory
+];
+
+const PHASE_META = {
+  [PHASES.MuseumIntro]: {
+    title: 'Museo · El Mirall de la Veritat',
+    objective: 'Afrania ha reunido las sílabas ME, DU y SA. Escucha su advertencia antes de tocar el espejo.',
+    speaker: 'Afrania',
+    text: 'El espejo está completo, pero la maldición todavía resiste. No te enfrentes a ella con fuerza. Enfréntate a ella con la verdad.',
+    medusaStatus: 'Maldición latente',
+    dangerStatus: 'Sin peligro',
+    tone: 'museum'
+  },
+  [PHASES.EnteringArena]: {
+    title: 'Explora Ilerda · El portal se abre',
+    objective: 'La maldición reacciona y arrastra al jugador a una arena ritual dentro de Explora Ilerda.',
+    speaker: 'Afrania',
+    text: 'La sala responde al nombre de Medusa. El portal ya se ha abierto. Cruza conmigo y mantén el Mirall cerca.',
+    medusaStatus: 'Despertando',
+    dangerStatus: 'Peligro bajo',
+    tone: 'portal'
+  },
+  [PHASES.Phase1Preparation]: {
+    title: 'Arena ritual · Preparación',
+    objective: 'Muévete por la arena y localiza coberturas de piedra antes del primer ataque.',
+    speaker: 'Medusa',
+    text: 'Has pronunciado mi nombre. Ahora contempla su poder.',
+    medusaStatus: 'Observando',
+    dangerStatus: 'Tensión',
+    tone: 'arena'
+  },
+  [PHASES.Phase1GazeWarning]: {
+    title: 'Arena ritual · Advertencia',
+    objective: 'Cuando sus ojos brillen, busca refugio entre las estatuas.',
+    speaker: 'Afrania',
+    text: 'Cuando sus ojos brillen, busca refugio entre las estatuas.',
+    medusaStatus: 'Cargando mirada',
+    dangerStatus: 'Advertencia crítica',
+    tone: 'warning'
+  },
+  [PHASES.Phase1GazeAttack]: {
+    title: 'Arena ritual · Mirada petrificante',
+    objective: 'Evita el cono de la mirada de Medusa o bloquea la línea visual con piedra.',
+    speaker: 'Sistema',
+    text: 'La mirada de Medusa atraviesa la arena. Solo la piedra puede romper su línea visual.',
+    medusaStatus: 'Atacando',
+    dangerStatus: 'Peligro máximo',
+    tone: 'danger'
+  },
+  [PHASES.Phase1Vulnerability]: {
+    title: 'Arena ritual · Ventana de reflejo',
+    objective: 'Acércate al reflejo activo y pulsa E, espacio o el botón táctil de interacción.',
+    speaker: 'Afrania',
+    text: 'Ahora. Activa el reflejo antes de que recupere sus fuerzas.',
+    medusaStatus: 'Vulnerable',
+    dangerStatus: 'Ventana segura',
+    tone: 'vulnerable'
+  },
+  [PHASES.Phase1Completed]: {
+    title: 'Tres reflejos · El espejo despierta',
+    objective: 'Las tres activaciones han alineado el Mirall de la Veritat para el enfrentamiento final.',
+    speaker: 'Medusa',
+    text: 'El espejo no podrá salvarte.',
+    medusaStatus: 'Inestable',
+    dangerStatus: 'Transición',
+    tone: 'celebration'
+  },
+  [PHASES.PhaseTransition]: {
+    title: 'Transición · Hacia la verdad',
+    objective: 'Avanza hasta la zona final de la arena. El Mirall ya está listo.',
+    speaker: 'Afrania',
+    text: 'Solo queda una oportunidad. Devuelve su mirada con el Mirall de la Veritat.',
+    medusaStatus: 'Cargando ataque final',
+    dangerStatus: 'Ritual inestable',
+    tone: 'phase2'
+  },
+  [PHASES.Phase2Preparation]: {
+    title: 'Fase final · Posicionamiento',
+    objective: 'Colócate en la zona central marcada para sostener el Mirall frente a Medusa.',
+    speaker: 'Afrania',
+    text: 'Mantén el pulso. Cuando llegues al círculo central, toda la maldición caerá sobre el espejo.',
+    medusaStatus: 'Preparando ataque final',
+    dangerStatus: 'Peligro creciente',
+    tone: 'phase2'
+  },
+  [PHASES.Phase2FinalAttack]: {
+    title: 'Fase final · Devolver la mirada',
+    objective: 'Pulsa Levantar espejo cuando el indicador entre en la zona dorada.',
+    speaker: 'Medusa',
+    text: 'Tu espejo no podrá contenerme.',
+    medusaStatus: 'Ataque definitivo',
+    dangerStatus: 'Timing crítico',
+    tone: 'final'
+  },
+  [PHASES.Victory]: {
+    title: 'Victoria · Maldición rota',
+    objective: 'Medusa ha quedado petrificada y la joven recupera su forma humana.',
+    speaker: 'Afrania',
+    text: 'La verdad ha roto la maldición. La historia de Ilerda también continúa contigo.',
+    medusaStatus: 'Petrificada',
+    dangerStatus: 'Victoria',
+    tone: 'victory'
+  },
+  [PHASES.Defeat]: {
+    title: 'Derrota · Petrificación',
+    objective: 'La maldición te ha alcanzado. La arena restablecerá la fase correspondiente.',
+    speaker: 'Sistema',
+    text: 'La piedra cubre tu cuerpo. Respira. El ritual todavía permite otro intento.',
+    medusaStatus: 'Impacto confirmado',
+    dangerStatus: 'Derrota',
+    tone: 'defeat'
+  },
+  [PHASES.Respawn]: {
+    title: 'Reaparición · Aprender del ritual',
+    objective: 'La fase se reinicia sin recargar la experiencia.',
+    speaker: 'Afrania',
+    text: 'Observa el patrón, confía en el Mirall y vuelve a intentarlo.',
+    medusaStatus: 'Reajustando patrón',
+    dangerStatus: 'Reaparición',
+    tone: 'respawn'
+  }
+};
+
+const FRAGMENTS = [
+  { id: 'ME', color: '#caa95f' },
+  { id: 'DU', color: '#5d4d85' },
+  { id: 'SA', color: '#2f755f' }
+];
+
+const CULTURAL_CAPSULES = [
+  {
+    title: 'El espejo como símbolo',
+    text: 'El Mirall de la Veritat representa la verdad y la reflexión. No derrota a Medusa por fuerza, la derrota devolviéndole su propia mirada.'
+  },
+  {
+    title: 'Mito y arqueología',
+    text: 'Medusa pertenece al relato mitológico. En este prototipo se usa como recurso narrativo, mientras el contexto arqueológico de Ilerda se explora a través del museo y sus espacios históricos.'
+  },
+  {
+    title: 'Puerto, Termas y Domus',
+    text: 'Antes de esta escena, el jugador superó pruebas en el Puerto, las Termas y la Domus. De allí surgen las sílabas ME, DU y SA.'
+  },
+  {
+    title: 'Aprender explorando',
+    text: 'La experiencia propone aprender mediante exploración, observación y resolución de pruebas, conectando juego, patrimonio y memoria histórica.'
+  }
+];
+
+const CLIENT_CONCEPT = [
+  ['Objetivo', 'Crear un cierre más memorable para la experiencia, con una escena final que concentre narrativa, tensión y resolución.'],
+  ['Valor cultural', 'Conectar narrativa, aprendizaje e interacción para que el visitante utilice lo aprendido para avanzar.'],
+  ['Mecánica', 'Resolver mediante observación y estrategia, no mediante violencia.'],
+  ['Escalabilidad', 'Posibilidad de ampliar animaciones, escenario, audio, dificultad y diálogos en una implementación final en Unity.'],
+  ['Formato', 'Experiencia compatible con navegador, tablets y dispositivos táctiles, útil como prototipo previo a producción.']
+];
+
+const PLAYER_START = { x: 50, y: 80 };
+const PLAYER_PHASE_2_START = { x: 50, y: 78 };
+const MEDUSA_POSITION = { x: 50, y: 15 };
+const FINAL_ZONE = { x: 50, y: 52, radius: 8 };
+const BOUNDS = { minX: 8, maxX: 92, minY: 12, maxY: 88 };
+
+const COVER_OBJECTS = [
+  { id: 'statue-a', label: 'Estatua', x: 22, y: 38, radius: 8, size: 'lg' },
+  { id: 'statue-b', label: 'Columna', x: 72, y: 34, radius: 7, size: 'md' },
+  { id: 'statue-c', label: 'Ruina', x: 30, y: 70, radius: 7, size: 'md' },
+  { id: 'statue-d', label: 'Pilar', x: 78, y: 72, radius: 6, size: 'sm' }
+];
+
+const REFLECTION_POINTS = [
+  { id: 1, label: 'Reflejo I', x: 20, y: 21 },
+  { id: 2, label: 'Reflejo II', x: 82, y: 50 },
+  { id: 3, label: 'Reflejo III', x: 43, y: 84 }
+];
+
+const INTERACTIVE = 'transition duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d0ad65] focus-visible:ring-offset-2 focus-visible:ring-offset-[#070b12] active:scale-[0.98]';
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function distance(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+function lineCircleIntersects(start, end, circle) {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (!lengthSquared) return false;
+  const t = clamp(((circle.x - start.x) * dx + (circle.y - start.y) * dy) / lengthSquared, 0, 1);
+  const closest = { x: start.x + t * dx, y: start.y + t * dy };
+  return distance(closest, circle) <= circle.radius + 2.2;
+}
+
+function angleDifference(a, b) {
+  return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+}
+
+function getGazeInfo(player) {
+  const vector = { x: player.x - MEDUSA_POSITION.x, y: player.y - MEDUSA_POSITION.y };
+  const angle = Math.atan2(vector.y, vector.x);
+  const inCone =
+    player.y > MEDUSA_POSITION.y &&
+    distance(player, MEDUSA_POSITION) <= 80 &&
+    angleDifference(angle, Math.PI / 2) <= Math.PI / 5.2;
+  const blockedBy = COVER_OBJECTS.find((cover) => lineCircleIntersects(MEDUSA_POSITION, player, cover));
+  return { inCone, blocked: Boolean(blockedBy), blockedBy, isExposed: inCone && !blockedBy };
+}
+
+function getSystemReducedMotion() {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function getAdaptiveAssist(failedAttempts) {
+  const reactionBonus = failedAttempts >= 2 ? 650 : 0;
+  const visualHelp = failedAttempts >= 3;
+  const expandedWindow = failedAttempts >= 4;
+  return {
+    label: expandedWindow ? 'Ventana ampliada' : visualHelp ? 'Guía visual reforzada' : reactionBonus ? 'Tiempo de reacción aumentado' : 'Estándar',
+    description: expandedWindow
+      ? 'La interacción y el timing tienen una tolerancia mayor.'
+      : visualHelp
+        ? 'Se resaltan mejor coberturas, reflejos y zona final.'
+        : reactionBonus
+          ? 'La advertencia de Medusa dura un poco más.'
+          : 'Sin ayuda adicional activa.',
+    reactionBonus,
+    visualHelp,
+    expandedWindow,
+    interactionRadius: expandedWindow ? 12 : visualHelp ? 10 : reactionBonus ? 9 : 8.5,
+    timingZoneStart: expandedWindow ? 50 : visualHelp ? 56 : 58,
+    timingZoneEnd: expandedWindow ? 80 : visualHelp ? 74 : 72
+  };
+}
+
+function getDurations(failedAttempts) {
+  const assist = getAdaptiveAssist(failedAttempts);
+  return {
+    enteringArena: 1500,
+    phase1Preparation: 1700 + assist.reactionBonus * 0.4,
+    phase1Warning: 1500 + assist.reactionBonus,
+    phase1Attack: 1650,
+    phase1Vulnerability: assist.expandedWindow ? 5600 : 4200,
+    phase1Completed: 1600,
+    phaseTransition: 1700,
+    phase2FinalAttack: assist.expandedWindow ? 6900 : 6000,
+    defeat: 1750,
+    respawn: 1050
+  };
+}
+
+function getInitialState(now = performance.now()) {
+  const meta = PHASE_META[PHASES.MuseumIntro];
+  return {
+    gameState: 'running',
+    phase: PHASES.MuseumIntro,
+    currentPhase: meta.title,
+    currentObjective: meta.objective,
+    reflectionCount: 0,
+    activatedReflections: [],
+    activeReflectionId: null,
+    playerStatus: 'En museo',
+    medusaStatus: meta.medusaStatus,
+    failedAttempts: 0,
+    phase1Failures: 0,
+    phase2Failures: 0,
+    defeatReason: '',
+    dangerStatus: meta.dangerStatus,
+    dialogue: { speaker: meta.speaker, text: meta.text },
+    player: { ...PLAYER_START },
+    isPaused: false,
+    isVictory: false,
+    controlsLocked: false,
+    phaseStartedAt: now,
+    timingStartAt: null,
+    timingValue: 0,
+    respawnTarget: null,
+    eventType: 'museum',
+    eventNonce: 0,
+    feedbackMessage: 'El Mirall está completo.',
+    announcement: `${meta.title}. ${meta.objective}`,
+    devPanelOpen: false,
+    culturalPanelOpen: false
+  };
+}
+
+function defaultPlayerStatus(phase) {
+  if (phase === PHASES.Phase1Vulnerability) return 'Puede activar reflejo';
+  if (phase === PHASES.Phase2FinalAttack) return 'Sosteniendo el Mirall';
+  if (phase === PHASES.Defeat) return 'Petrificado';
+  if (phase === PHASES.Respawn) return 'Reapareciendo';
+  if (phase === PHASES.Victory) return 'Victorioso';
+  return 'En movimiento';
+}
+
+function eventForPhase(phase) {
+  if (phase === PHASES.EnteringArena) return 'portal';
+  if (phase === PHASES.Phase1GazeWarning) return 'warning';
+  if (phase === PHASES.Phase1GazeAttack) return 'gaze';
+  if (phase === PHASES.Phase1Vulnerability) return 'vulnerable';
+  if (phase === PHASES.Phase1Completed) return 'phaseComplete';
+  if ([PHASES.PhaseTransition, PHASES.Phase2Preparation].includes(phase)) return 'phase2';
+  if (phase === PHASES.Phase2FinalAttack) return 'final';
+  if (phase === PHASES.Defeat) return 'defeat';
+  if (phase === PHASES.Victory) return 'victory';
+  return 'phase';
+}
+
+function shortFeedback(phase) {
+  const map = {
+    [PHASES.EnteringArena]: 'El portal se abre.',
+    [PHASES.Phase1Preparation]: 'Busca una cobertura.',
+    [PHASES.Phase1GazeWarning]: 'Advertencia, escóndete.',
+    [PHASES.Phase1GazeAttack]: 'La mirada está activa.',
+    [PHASES.Phase1Vulnerability]: 'Medusa es vulnerable.',
+    [PHASES.Phase1Completed]: 'Los reflejos están alineados.',
+    [PHASES.PhaseTransition]: 'La arena cambia de luz.',
+    [PHASES.Phase2Preparation]: 'Ve al círculo central.',
+    [PHASES.Phase2FinalAttack]: 'Espera la zona dorada.',
+    [PHASES.Defeat]: 'Has sido petrificado.',
+    [PHASES.Respawn]: 'Reapareciendo.',
+    [PHASES.Victory]: 'Victoria.'
+  };
+  return map[phase] || 'El Mirall está completo.';
+}
+
+function withPhase(prev, phase, now, extras = {}) {
+  const meta = PHASE_META[phase];
+  return {
+    ...prev,
+    phase,
+    gameState: phase === PHASES.Victory ? 'victory' : phase === PHASES.Defeat ? 'defeat' : 'running',
+    currentPhase: meta.title,
+    currentObjective: meta.objective,
+    dialogue: extras.dialogue ?? { speaker: meta.speaker, text: meta.text },
+    medusaStatus: extras.medusaStatus ?? meta.medusaStatus,
+    playerStatus: extras.playerStatus ?? defaultPlayerStatus(phase),
+    dangerStatus: extras.dangerStatus ?? meta.dangerStatus,
+    phaseStartedAt: now,
+    controlsLocked: extras.controlsLocked ?? [PHASES.EnteringArena, PHASES.Phase1Completed, PHASES.PhaseTransition, PHASES.Defeat, PHASES.Respawn, PHASES.Victory].includes(phase),
+    isVictory: phase === PHASES.Victory,
+    eventType: extras.eventType ?? eventForPhase(phase),
+    eventNonce: (prev.eventNonce ?? 0) + 1,
+    feedbackMessage: extras.feedbackMessage ?? shortFeedback(phase),
+    announcement: extras.announcement ?? `${meta.title}. ${meta.objective}`,
+    ...extras
+  };
+}
+
+function triggerDefeat(prev, reason, respawnTarget, now) {
+  const isPhase2 = [PHASES.Phase2Preparation, PHASES.Phase2FinalAttack].includes(prev.phase);
+  return withPhase(
+    {
+      ...prev,
+      failedAttempts: prev.failedAttempts + 1,
+      phase1Failures: isPhase2 ? prev.phase1Failures : prev.phase1Failures + 1,
+      phase2Failures: isPhase2 ? prev.phase2Failures + 1 : prev.phase2Failures,
+      defeatReason: reason,
+      respawnTarget,
+      timingValue: 0
+    },
+    PHASES.Defeat,
+    now,
+    {
+      controlsLocked: true,
+      playerStatus: 'Petrificado',
+      medusaStatus: 'La maldición ha golpeado',
+      dangerStatus: 'Petrificación',
+      dialogue: { speaker: 'Sistema', text: reason },
+      eventType: 'defeat',
+      feedbackMessage: `Petrificación. ${reason}`,
+      announcement: `Derrota. ${reason}`
+    }
+  );
+}
+
+function canMove(state) {
+  return !state.isPaused && !state.controlsLocked && [PHASES.Phase1Preparation, PHASES.Phase1GazeWarning, PHASES.Phase1GazeAttack, PHASES.Phase1Vulnerability, PHASES.Phase2Preparation].includes(state.phase);
+}
+
+function movementVector(keys, touchVector) {
+  let x = touchVector.x;
+  let y = touchVector.y;
+  if (keys.has('a') || keys.has('arrowleft')) x -= 1;
+  if (keys.has('d') || keys.has('arrowright')) x += 1;
+  if (keys.has('w') || keys.has('arrowup')) y -= 1;
+  if (keys.has('s') || keys.has('arrowdown')) y += 1;
+  const length = Math.hypot(x, y);
+  return length ? { x: x / length, y: y / length } : { x: 0, y: 0 };
+}
+
+function tickGame(prev, now, delta, keys, touchVector) {
+  if (prev.isPaused) return prev;
+  const durations = getDurations(prev.failedAttempts);
+  const elapsed = now - prev.phaseStartedAt;
+  let next = prev;
+
+  if (canMove(next)) {
+    const movement = movementVector(keys, touchVector);
+    if (movement.x || movement.y) {
+      const speed = 27;
+      const seconds = delta / 1000;
+      next = {
+        ...next,
+        player: {
+          x: clamp(next.player.x + movement.x * speed * seconds, BOUNDS.minX, BOUNDS.maxX),
+          y: clamp(next.player.y + movement.y * speed * seconds, BOUNDS.minY, BOUNDS.maxY)
+        },
+        playerStatus: 'En movimiento'
+      };
+    } else if ([PHASES.Phase1Preparation, PHASES.Phase1GazeWarning, PHASES.Phase1GazeAttack].includes(next.phase)) {
+      const gaze = getGazeInfo(next.player);
+      next = {
+        ...next,
+        playerStatus: gaze.blocked ? `A cubierto tras ${gaze.blockedBy.label.toLowerCase()}` : 'Expuesto',
+        feedbackMessage: next.phase === PHASES.Phase1GazeAttack && gaze.blocked ? 'Seguro. La piedra bloquea la mirada.' : next.feedbackMessage
+      };
+    }
+  }
+
+  if (next.phase === PHASES.EnteringArena && elapsed >= durations.enteringArena) return withPhase(next, PHASES.Phase1Preparation, now);
+  if (next.phase === PHASES.Phase1Preparation && elapsed >= durations.phase1Preparation) return withPhase(next, PHASES.Phase1GazeWarning, now);
+  if (next.phase === PHASES.Phase1GazeWarning && elapsed >= durations.phase1Warning) return withPhase(next, PHASES.Phase1GazeAttack, now);
+
+  if (next.phase === PHASES.Phase1GazeAttack) {
+    const gaze = getGazeInfo(next.player);
+    if (gaze.isExposed) {
+      return triggerDefeat(next, 'Medusa te ha petrificado porque estabas dentro de su mirada sin cobertura.', PHASES.Phase1Preparation, now);
+    }
+    if (elapsed >= durations.phase1Attack) {
+      const activeReflectionId = REFLECTION_POINTS.find((point) => !next.activatedReflections.includes(point.id))?.id ?? null;
+      return withPhase(next, PHASES.Phase1Vulnerability, now, {
+        activeReflectionId,
+        playerStatus: gaze.blocked ? 'A salvo tras cobertura' : 'A salvo fuera de la mirada',
+        feedbackMessage: activeReflectionId ? 'Ventana abierta. Ve al reflejo activo.' : 'Los reflejos ya están alineados.',
+        dialogue: { speaker: 'Afrania', text: activeReflectionId ? 'Ahora. Activa el reflejo antes de que recupere sus fuerzas.' : 'Los reflejos ya están alineados.' }
+      });
+    }
+  }
+
+  if (next.phase === PHASES.Phase1Vulnerability && elapsed >= durations.phase1Vulnerability) {
+    return withPhase(next, PHASES.Phase1Preparation, now, {
+      activeReflectionId: null,
+      feedbackMessage: 'La ventana se ha cerrado.',
+      dialogue: { speaker: 'Medusa', text: 'Mi mirada volverá a caer sobre ti.' }
+    });
+  }
+
+  if (next.phase === PHASES.Phase1Completed && elapsed >= durations.phase1Completed) {
+    return withPhase(next, PHASES.PhaseTransition, now, { player: { ...PLAYER_PHASE_2_START }, activeReflectionId: null });
+  }
+
+  if (next.phase === PHASES.PhaseTransition && elapsed >= durations.phaseTransition) {
+    return withPhase(next, PHASES.Phase2Preparation, now, { player: { ...PLAYER_PHASE_2_START }, controlsLocked: false });
+  }
+
+  if (next.phase === PHASES.Phase2Preparation && distance(next.player, FINAL_ZONE) <= FINAL_ZONE.radius) {
+    return withPhase(next, PHASES.Phase2FinalAttack, now, {
+      timingStartAt: now,
+      timingValue: 0,
+      playerStatus: 'Frente a Medusa',
+      controlsLocked: false,
+      feedbackMessage: 'Ataque final. Espera la zona dorada.'
+    });
+  }
+
+  if (next.phase === PHASES.Phase2FinalAttack) {
+    const assist = getAdaptiveAssist(next.failedAttempts);
+    const progress = clamp(((now - (next.timingStartAt ?? next.phaseStartedAt)) / durations.phase2FinalAttack) * 100, 0, 100);
+    next = {
+      ...next,
+      timingValue: progress,
+      feedbackMessage: progress >= assist.timingZoneStart && progress <= assist.timingZoneEnd ? 'Ahora. Levanta el espejo.' : 'Espera el momento exacto.'
+    };
+    if (progress >= 100) {
+      return triggerDefeat(next, 'No levantaste el Mirall de la Veritat a tiempo y el ataque final te petrificó.', PHASES.Phase2Preparation, now);
+    }
+  }
+
+  if (next.phase === PHASES.Defeat && elapsed >= durations.defeat) return withPhase(next, PHASES.Respawn, now, { controlsLocked: true });
+
+  if (next.phase === PHASES.Respawn && elapsed >= durations.respawn) {
+    const target = next.respawnTarget ?? PHASES.Phase1Preparation;
+    const isPhase2 = target === PHASES.Phase2Preparation;
+    return withPhase(next, target, now, {
+      player: isPhase2 ? { ...PLAYER_PHASE_2_START } : { ...PLAYER_START },
+      activeReflectionId: null,
+      timingStartAt: null,
+      timingValue: 0,
+      defeatReason: '',
+      controlsLocked: false,
+      feedbackMessage: isPhase2 ? 'Vuelve al círculo central.' : 'Busca refugio entre las estatuas.'
+    });
+  }
+
+  return next;
+}
+
+function synthSound(ctx, type) {
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(0.0001, now);
+  master.gain.exponentialRampToValueAtTime(0.055, now + 0.018);
+  master.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+  master.connect(ctx.destination);
+
+  const tone = (frequency, start, duration, wave = 'sine', gainValue = 0.4) => {
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(frequency, now + start);
+    gain.gain.setValueAtTime(0.0001, now + start);
+    gain.gain.exponentialRampToValueAtTime(gainValue, now + start + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + start + duration);
+    oscillator.connect(gain);
+    gain.connect(master);
+    oscillator.start(now + start);
+    oscillator.stop(now + start + duration + 0.03);
+  };
+
+  const map = {
+    warning: [[220, 0, 0.22, 'triangle'], [185, 0.12, 0.28, 'triangle']],
+    gaze: [[90, 0, 0.42, 'sawtooth', 0.18], [310, 0.04, 0.18, 'triangle', 0.22]],
+    reflection: [[440, 0, 0.18], [660, 0.08, 0.18], [880, 0.16, 0.22]],
+    defeat: [[160, 0, 0.28, 'sawtooth', 0.22], [100, 0.17, 0.38, 'triangle', 0.2]],
+    phase: [[300, 0, 0.18], [450, 0.1, 0.22]],
+    timing: [[760, 0, 0.12]],
+    victory: [[392, 0, 0.18], [523, 0.1, 0.24], [659, 0.24, 0.32]]
+  };
+  (map[type] ?? map.phase).forEach((args) => tone(...args));
+}
+
+export default function App() {
+  const [gameState, setGameState] = useState(() => getInitialState());
+  const [welcomeOpen, setWelcomeOpen] = useState(true);
+  const [welcomeHelpOpen, setWelcomeHelpOpen] = useState(false);
+  const [presentationMode, setPresentationMode] = useState(false);
+  const [conceptPanelOpen, setConceptPanelOpen] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [systemReducedMotion, setSystemReducedMotion] = useState(getSystemReducedMotion);
+  const [manualReducedMotion, setManualReducedMotion] = useState(false);
+  const [animationsPaused, setAnimationsPaused] = useState(false);
+
+  const pressedKeysRef = useRef(new Set());
+  const touchVectorRef = useRef({ x: 0, y: 0 });
+  const lastFrameRef = useRef(performance.now());
+  const audioContextRef = useRef(null);
+  const audioUnlockedRef = useRef(false);
+  const previousPhaseRef = useRef(gameState.phase);
+  const previousReflectionCountRef = useRef(gameState.reflectionCount);
+  const previousTimingCorrectRef = useRef(false);
+
+  const reducedMotion = systemReducedMotion || manualReducedMotion;
+  const motionAllowed = !reducedMotion && !animationsPaused;
+  const assist = useMemo(() => getAdaptiveAssist(gameState.failedAttempts), [gameState.failedAttempts]);
+  const gazeInfo = useMemo(() => getGazeInfo(gameState.player), [gameState.player]);
+  const activeReflection = useMemo(() => REFLECTION_POINTS.find((point) => point.id === gameState.activeReflectionId), [gameState.activeReflectionId]);
+  const isNearActiveReflection = useMemo(() => activeReflection && distance(gameState.player, activeReflection) <= assist.interactionRadius, [activeReflection, assist.interactionRadius, gameState.player]);
+  const isInFinalZone = useMemo(() => distance(gameState.player, FINAL_ZONE) <= FINAL_ZONE.radius, [gameState.player]);
+  const timingIsCorrect = gameState.timingValue >= assist.timingZoneStart && gameState.timingValue <= assist.timingZoneEnd;
+
+  const ensureAudio = useCallback(() => {
+    if (typeof window === 'undefined') return null;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return null;
+    if (!audioContextRef.current) audioContextRef.current = new AudioContextClass();
+    if (audioContextRef.current.state === 'suspended') audioContextRef.current.resume();
+    audioUnlockedRef.current = true;
+    setAudioUnlocked(true);
+    return audioContextRef.current;
+  }, []);
+
+  const playSoundFromGesture = useCallback((type) => {
+    const ctx = ensureAudio();
+    if (ctx && soundEnabled) synthSound(ctx, type);
+  }, [ensureAudio, soundEnabled]);
+
+  const playSoundIfReady = useCallback((type) => {
+    if (soundEnabled && audioUnlockedRef.current && audioContextRef.current) synthSound(audioContextRef.current, type);
+  }, [soundEnabled]);
+
+  const transitionToPhase = useCallback((phase, extras = {}) => {
+    setGameState((prev) => withPhase(prev, phase, performance.now(), extras));
+  }, []);
+
+  const resetPrototype = useCallback(() => {
+    playSoundFromGesture('phase');
+    pressedKeysRef.current.clear();
+    touchVectorRef.current = { x: 0, y: 0 };
+    previousTimingCorrectRef.current = false;
+    previousReflectionCountRef.current = 0;
+    previousPhaseRef.current = PHASES.MuseumIntro;
+    setConceptPanelOpen(false);
+    setGameState(getInitialState(performance.now()));
+  }, [playSoundFromGesture]);
+
+  const startGame = useCallback(() => {
+    playSoundFromGesture('phase');
+    transitionToPhase(PHASES.EnteringArena, {
+      player: { ...PLAYER_START },
+      reflectionCount: 0,
+      activatedReflections: [],
+      activeReflectionId: null,
+      failedAttempts: 0,
+      phase1Failures: 0,
+      phase2Failures: 0,
+      defeatReason: '',
+      timingValue: 0,
+      timingStartAt: null,
+      controlsLocked: true,
+      isVictory: false,
+      eventType: 'portal',
+      feedbackMessage: 'La maldición reacciona. El portal se abre.'
+    });
+  }, [playSoundFromGesture, transitionToPhase]);
+
+  const repeatPhase2 = useCallback(() => {
+    playSoundFromGesture('phase');
+    setWelcomeOpen(false);
+    setConceptPanelOpen(false);
+    setGameState((prev) => withPhase(
+      {
+        ...prev,
+        reflectionCount: 3,
+        activatedReflections: [1, 2, 3],
+        activeReflectionId: null,
+        isVictory: false,
+        player: { ...PLAYER_PHASE_2_START },
+        timingStartAt: null,
+        timingValue: 0
+      },
+      PHASES.Phase2Preparation,
+      performance.now(),
+      { controlsLocked: false, feedbackMessage: 'Fase final preparada para repetir.' }
+    ));
+  }, [playSoundFromGesture]);
+
+  const togglePause = useCallback(() => {
+    playSoundFromGesture('phase');
+    setGameState((prev) => {
+      if ([PHASES.Defeat, PHASES.Respawn, PHASES.Victory].includes(prev.phase)) return prev;
+      const now = performance.now();
+      if (!prev.isPaused) return { ...prev, isPaused: true, pausedAt: now, feedbackMessage: 'Prototipo pausado.', announcement: 'Prototipo pausado.' };
+      const pausedDuration = now - (prev.pausedAt ?? now);
+      return {
+        ...prev,
+        isPaused: false,
+        pausedAt: null,
+        phaseStartedAt: prev.phaseStartedAt + pausedDuration,
+        timingStartAt: prev.timingStartAt ? prev.timingStartAt + pausedDuration : prev.timingStartAt,
+        feedbackMessage: 'Prototipo reanudado.',
+        announcement: 'Prototipo reanudado.'
+      };
+    });
+  }, [playSoundFromGesture]);
+
+  const toggleSound = useCallback(() => {
+    const ctx = ensureAudio();
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      if (next && ctx) synthSound(ctx, 'phase');
+      return next;
+    });
+  }, [ensureAudio]);
+
+  const handleContextAction = useCallback(() => {
+    const ctx = ensureAudio();
+    setGameState((prev) => {
+      if (prev.isPaused || prev.controlsLocked) return prev;
+      const now = performance.now();
+      const currentAssist = getAdaptiveAssist(prev.failedAttempts);
+
+      if (prev.phase === PHASES.MuseumIntro) {
+        if (ctx && soundEnabled) synthSound(ctx, 'phase');
+        return withPhase(prev, PHASES.EnteringArena, now, { player: { ...PLAYER_START }, controlsLocked: true, eventType: 'portal', feedbackMessage: 'La maldición reacciona. El portal se abre.' });
+      }
+
+      if (prev.phase === PHASES.Phase1Vulnerability) {
+        const active = REFLECTION_POINTS.find((point) => point.id === prev.activeReflectionId);
+        if (!active) return { ...prev, feedbackMessage: 'No hay ningún reflejo activo.', announcement: 'No hay ningún reflejo activo en este momento.' };
+        if (distance(prev.player, active) > currentAssist.interactionRadius) {
+          return {
+            ...prev,
+            feedbackMessage: `Acércate más al ${active.label.toLowerCase()}.`,
+            dialogue: { speaker: 'Afrania', text: `Acércate más al ${active.label.toLowerCase()} antes de activarlo.` },
+            announcement: `Acércate más al ${active.label}.`
+          };
+        }
+        if (ctx && soundEnabled) synthSound(ctx, 'reflection');
+        const activatedReflections = [...new Set([...prev.activatedReflections, active.id])];
+        const reflectionCount = activatedReflections.length;
+        if (reflectionCount >= 3) {
+          return withPhase({ ...prev, reflectionCount, activatedReflections }, PHASES.Phase1Completed, now, {
+            activeReflectionId: null,
+            controlsLocked: true,
+            eventType: 'reflection',
+            feedbackMessage: 'Tercer reflejo activado. El Mirall despierta.',
+            dialogue: { speaker: 'Afrania', text: 'Los tres reflejos responden al Mirall. El ritual final ya ha comenzado.' }
+          });
+        }
+        return withPhase({ ...prev, reflectionCount, activatedReflections }, PHASES.Phase1Preparation, now, {
+          activeReflectionId: null,
+          eventType: 'reflection',
+          feedbackMessage: `${active.label} activado. ${reflectionCount} de 3.`,
+          dialogue: { speaker: 'Medusa', text: reflectionCount === 1 ? 'El espejo no podrá salvarte.' : 'Cada reflejo debilita mi poder, pero aún no has vencido.' }
+        });
+      }
+
+      if (prev.phase === PHASES.Phase2Preparation) {
+        if (distance(prev.player, FINAL_ZONE) > FINAL_ZONE.radius) {
+          return {
+            ...prev,
+            feedbackMessage: 'Aún no estás en el círculo central.',
+            dialogue: { speaker: 'Afrania', text: 'Aún no estás en la zona final. Avanza hasta el círculo central.' },
+            announcement: 'Avanza hasta la zona final marcada.'
+          };
+        }
+        if (ctx && soundEnabled) synthSound(ctx, 'phase');
+        return withPhase(prev, PHASES.Phase2FinalAttack, now, { timingStartAt: now, timingValue: 0, feedbackMessage: 'Ataque definitivo. Espera la zona dorada.' });
+      }
+
+      if (prev.phase === PHASES.Phase2FinalAttack) {
+        const correct = prev.timingValue >= currentAssist.timingZoneStart && prev.timingValue <= currentAssist.timingZoneEnd;
+        if (correct) {
+          if (ctx && soundEnabled) synthSound(ctx, 'victory');
+          return withPhase(prev, PHASES.Victory, now, {
+            controlsLocked: true,
+            isVictory: true,
+            playerStatus: 'Mirall levantado',
+            medusaStatus: 'Petrificada',
+            eventType: 'victory',
+            feedbackMessage: 'Impacto reflejado. Maldición rota.',
+            dialogue: { speaker: 'Afrania', text: 'La verdad ha roto la maldición. La historia de Ilerda también continúa contigo.' }
+          });
+        }
+        if (ctx && soundEnabled) synthSound(ctx, 'defeat');
+        return triggerDefeat(prev, 'Levantaste el Mirall de la Veritat fuera de la zona correcta de timing.', PHASES.Phase2Preparation, now);
+      }
+
+      return { ...prev, feedbackMessage: 'Ahora no hay ninguna interacción disponible.', announcement: 'Ahora no hay ninguna interacción disponible.' };
+    });
+  }, [ensureAudio, soundEnabled]);
+
+  const handleSkipPhase = useCallback(() => {
+    playSoundFromGesture('phase');
+    setGameState((prev) => {
+      const now = performance.now();
+      if (prev.phase === PHASES.MuseumIntro) return withPhase(prev, PHASES.EnteringArena, now, { controlsLocked: true });
+      if ([PHASES.EnteringArena, PHASES.Phase1Preparation, PHASES.Phase1GazeWarning, PHASES.Phase1GazeAttack, PHASES.Phase1Vulnerability].includes(prev.phase)) {
+        return withPhase({ ...prev, reflectionCount: 3, activatedReflections: [1, 2, 3], activeReflectionId: null }, PHASES.Phase1Completed, now, { controlsLocked: true, feedbackMessage: 'Modo presentación, fase 1 completada manualmente.' });
+      }
+      if (prev.phase === PHASES.Phase1Completed) return withPhase(prev, PHASES.PhaseTransition, now, { controlsLocked: true });
+      if (prev.phase === PHASES.PhaseTransition) return withPhase(prev, PHASES.Phase2Preparation, now, { player: { ...PLAYER_PHASE_2_START }, controlsLocked: false });
+      if (prev.phase === PHASES.Phase2Preparation) return withPhase(prev, PHASES.Phase2FinalAttack, now, { player: { ...FINAL_ZONE }, timingStartAt: now, timingValue: 0, controlsLocked: false });
+      if (prev.phase === PHASES.Phase2FinalAttack) return withPhase(prev, PHASES.Victory, now, { controlsLocked: true, isVictory: true });
+      return getInitialState(now);
+    });
+  }, [playSoundFromGesture]);
+
+  const toggleFullscreen = useCallback(() => {
+    if (!document.fullscreenEnabled) return;
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  }, []);
+
+  useEffect(() => {
+    let frameId;
+    const frame = (now) => {
+      const delta = Math.min(64, now - lastFrameRef.current);
+      lastFrameRef.current = now;
+      setGameState((prev) => tickGame(prev, now, delta, pressedKeysRef.current, touchVectorRef.current));
+      frameId = requestAnimationFrame(frame);
+    };
+    frameId = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(frameId);
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!media) return undefined;
+    const handler = (event) => setSystemReducedMotion(event.matches);
+    media.addEventListener?.('change', handler);
+    return () => media.removeEventListener?.('change', handler);
+  }, []);
+
+  useEffect(() => {
+    const trackedKeys = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'spacebar', 'e']);
+    const handleKeyDown = (event) => {
+      const key = event.key.toLowerCase();
+      if (trackedKeys.has(key)) event.preventDefault();
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) pressedKeysRef.current.add(key);
+      if ((key === 'e' || key === ' ' || key === 'spacebar') && !event.repeat) handleContextAction();
+    };
+    const handleKeyUp = (event) => pressedKeysRef.current.delete(event.key.toLowerCase());
+    window.addEventListener('keydown', handleKeyDown, { passive: false });
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      pressedKeysRef.current.clear();
+      touchVectorRef.current = { x: 0, y: 0 };
+    };
+  }, [handleContextAction]);
+
+  useEffect(() => {
+    if (gameState.phase !== previousPhaseRef.current) {
+      const phaseSound = {
+        [PHASES.Phase1GazeWarning]: 'warning',
+        [PHASES.Phase1GazeAttack]: 'gaze',
+        [PHASES.Phase1Vulnerability]: 'phase',
+        [PHASES.PhaseTransition]: 'phase',
+        [PHASES.Phase2FinalAttack]: 'warning',
+        [PHASES.Defeat]: 'defeat',
+        [PHASES.Victory]: 'victory'
+      }[gameState.phase];
+      if (phaseSound) playSoundIfReady(phaseSound);
+      previousPhaseRef.current = gameState.phase;
+    }
+  }, [gameState.phase, playSoundIfReady]);
+
+  useEffect(() => {
+    if (gameState.reflectionCount > previousReflectionCountRef.current) playSoundIfReady('reflection');
+    previousReflectionCountRef.current = gameState.reflectionCount;
+  }, [gameState.reflectionCount, playSoundIfReady]);
+
+  useEffect(() => {
+    if (gameState.phase === PHASES.Phase2FinalAttack && timingIsCorrect && !previousTimingCorrectRef.current) playSoundIfReady('timing');
+    previousTimingCorrectRef.current = timingIsCorrect;
+  }, [gameState.phase, timingIsCorrect, playSoundIfReady]);
+
+  const settings = {
+    soundEnabled,
+    audioUnlocked,
+    reducedMotion,
+    systemReducedMotion,
+    manualReducedMotion,
+    animationsPaused,
+    motionAllowed,
+    presentationMode,
+    toggleSound,
+    setManualReducedMotion,
+    setAnimationsPaused,
+    setPresentationMode
+  };
+
+  return (
+    <AppShell settings={settings}>
+      {welcomeOpen && (
+        <WelcomeModal
+          helpOpen={welcomeHelpOpen}
+          onToggleHelp={() => setWelcomeHelpOpen((value) => !value)}
+          onStart={() => {
+            playSoundFromGesture('phase');
+            setWelcomeOpen(false);
+          }}
+          onPresentation={() => {
+            playSoundFromGesture('phase');
+            setPresentationMode(true);
+            setWelcomeOpen(false);
+            setGameState((prev) => ({ ...prev, feedbackMessage: 'Modo presentación activado.', announcement: 'Modo presentación activado.' }));
+          }}
+        />
+      )}
+
+      {gameState.phase === PHASES.Victory ? (
+        <ResultsScreen
+          gameState={gameState}
+          assist={assist}
+          settings={settings}
+          conceptPanelOpen={conceptPanelOpen}
+          onToggleConcept={() => setConceptPanelOpen((value) => !value)}
+          onReset={resetPrototype}
+          onRepeatPhase2={repeatPhase2}
+        />
+      ) : (
+        <GameStage
+          gameState={gameState}
+          assist={assist}
+          gazeInfo={gazeInfo}
+          activeReflection={activeReflection}
+          isNearActiveReflection={Boolean(isNearActiveReflection)}
+          isInFinalZone={isInFinalZone}
+          timingIsCorrect={timingIsCorrect}
+          settings={settings}
+          presentationMode={presentationMode}
+          onPause={togglePause}
+          onReset={resetPrototype}
+          onPrimaryAction={handleContextAction}
+          onStart={startGame}
+          onSkipPhase={handleSkipPhase}
+          onRepeatPhase2={repeatPhase2}
+          onFullscreen={toggleFullscreen}
+          setTouchVector={(vector) => {
+            touchVectorRef.current = vector;
+          }}
+          onToggleCulturalPanel={() => setGameState((prev) => ({ ...prev, culturalPanelOpen: !prev.culturalPanelOpen }))}
+        />
+      )}
+    </AppShell>
+  );
+}
+
+function AppShell({ children, settings }) {
+  const motionClass = settings.motionAllowed ? 'premium-motion' : 'reduced-motion';
+  const pausedClass = settings.animationsPaused ? 'animations-paused' : '';
+  return (
+    <main className={`min-h-[100dvh] overflow-x-hidden bg-[#070b12] text-stone-100 ${motionClass} ${pausedClass}`}>
+      <div className="pointer-events-none fixed inset-0 opacity-70">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(151,114,58,0.18),transparent_34%),radial-gradient(circle_at_bottom_right,rgba(36,77,64,0.2),transparent_32%),linear-gradient(135deg,#070b12_0%,#101827_46%,#0a0b12_100%)]" />
+        <div className="absolute inset-0 opacity-[0.06] bg-[repeating-linear-gradient(45deg,#f4e5c2_0_1px,transparent_1px_14px)]" />
+      </div>
+      <section className="relative mx-auto flex min-h-[100dvh] w-full max-w-[1600px] flex-col px-[max(0.75rem,env(safe-area-inset-left))] py-[max(0.75rem,env(safe-area-inset-top))] sm:px-5 sm:py-4 lg:px-6">
+        <header className="mb-3 rounded-2xl border border-[#8b6f3d]/35 bg-[#101522]/70 px-3 py-3 shadow-2xl shadow-black/30 backdrop-blur-md sm:px-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#c2a15f]/50 bg-[#1a2333]"><Landmark className="h-5 w-5 text-[#d0ad65]" /></div>
+              <div className="min-w-0">
+                <p className="truncate font-serif text-[clamp(1rem,2.8vw,1.35rem)] tracking-wide text-[#f2dfb4]">IVP · El Reflejo de Medusa</p>
+                <p className="text-[clamp(0.72rem,2vw,0.9rem)] text-stone-400">Explora Ilerda, prototipo conceptual jugable</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {settings.presentationMode && <Badge>Prototipo conceptual</Badge>}
+              <SoundToggle settings={settings} />
+            </div>
+          </div>
+          <RomanMosaicStrip className="mt-3" />
+        </header>
+        {children}
+        <footer className="mt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-[11px] leading-relaxed text-stone-500">Diseño y desarrollo conceptual por Marcel Carrera · MarkleMake</footer>
+      </section>
+    </main>
+  );
+}
+
+function Badge({ children }) {
+  return <span className="rounded-full border border-[#d0ad65]/55 bg-[#241c13] px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-[#f4e5c2]">{children}</span>;
+}
+
+function WelcomeModal({ helpOpen, onToggleHelp, onStart, onPresentation }) {
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#05070c]/82 p-3 backdrop-blur-md sm:p-5">
+      <div className="modal-enter w-full max-w-4xl rounded-[2rem] border border-[#8b6f3d]/70 bg-[#101522]/95 p-5 shadow-2xl shadow-black/60 sm:p-8">
+        <div className="grid gap-5 lg:grid-cols-[1fr_260px] lg:items-center">
+          <div>
+            <div className="mb-4 flex flex-wrap gap-2">
+              <Tag text="Gamificación cultural" /><Tag text="Experiencia interactiva" /><Tag text="Prototipo funcional" />
+            </div>
+            <p className="text-xs uppercase tracking-[0.24em] text-[#c4aa70]">Prototipo conceptual para el Museu de Lleida</p>
+            <h1 className="mt-3 font-serif text-[clamp(2rem,8vw,4.2rem)] leading-none text-[#f4e5c2]">IVP · El Reflejo de Medusa</h1>
+            <p className="mt-4 max-w-2xl text-[clamp(0.95rem,2.5vw,1.1rem)] leading-relaxed text-stone-300">Una propuesta de encuentro final interactivo donde el jugador utiliza estrategia, observación y el Mirall de la Veritat para romper la maldición de Medusa.</p>
+            <p className="mt-4 text-sm text-stone-400">Diseño y desarrollo conceptual por <span className="font-semibold text-[#f4e5c2]">Marcel Carrera · MarkleMake</span></p>
+            {helpOpen && (
+              <div className="mt-5 grid gap-3 rounded-2xl border border-[#303643] bg-[#0b101a]/75 p-4 sm:grid-cols-2">
+                <InfoBlock title="Fase 1" text="Evita la mirada de Medusa, escóndete entre las estatuas y activa tres puntos de reflejo." />
+                <InfoBlock title="Fase 2" text="Levanta el espejo en el momento preciso y devuelve el ataque final." />
+              </div>
+            )}
+            <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <PrimaryButton onClick={onStart}>Iniciar experiencia</PrimaryButton>
+              <SecondaryButton onClick={onToggleHelp}>Ver cómo funciona</SecondaryButton>
+              <GhostButton onClick={onPresentation}>Activar modo presentación</GhostButton>
+            </div>
+          </div>
+          <div className="hidden rounded-[1.5rem] border border-[#8b6f3d]/40 bg-[#0b101a]/70 p-4 lg:block">
+            <MedusaIllustration className="mx-auto h-[210px] w-full" attacking />
+            <RomanMosaicStrip className="mt-3" />
+            <div className="mt-4 flex items-center justify-center gap-3">{FRAGMENTS.map((fragment) => <FragmentChip key={fragment.id} label={fragment.id} color={fragment.color} active />)}</div>
+            <div className="mt-4 flex justify-center"><MirrorSymbol size={66} glowing /></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function GameStage(props) {
+  const { gameState, assist, gazeInfo, presentationMode } = props;
+  return (
+    <section className={`game-layout grid flex-1 gap-3 ${presentationMode ? 'presentation-layout' : ''}`}>
+      <div className="flex min-h-0 min-w-0 flex-col gap-3">
+        <GameHUD {...props} progressLabel={`${gameState.reflectionCount}/3 reflejos`} />
+        <ArenaScene {...props} />
+        <InteractionPrompt {...props} />
+        <DialoguePanel dialogue={gameState.dialogue} eventNonce={gameState.eventNonce} />
+      </div>
+      <aside className="side-panel flex min-w-0 flex-col gap-3">
+        {presentationMode && <PresentationPanel onSkipPhase={props.onSkipPhase} onReset={props.onReset} onRepeatPhase2={props.onRepeatPhase2} onFullscreen={props.onFullscreen} />}
+        <ObjectivePanel gameState={gameState} assist={assist} />
+        <ControlsPanel gameState={gameState} onPrimaryAction={props.onPrimaryAction} setTouchVector={props.setTouchVector} />
+        <SettingsPanel settings={props.settings} />
+        <CulturalPanel phase={gameState.phase} isOpen={gameState.culturalPanelOpen} onToggle={props.onToggleCulturalPanel} />
+        <PhaseIndicator currentPhase={gameState.phase} compact />
+      </aside>
+      <div className="sr-only" aria-live="polite" aria-atomic="true">{gameState.announcement}</div>
+    </section>
+  );
+}
+
+function GameHUD({ gameState, assist, gazeInfo, progressLabel, presentationMode, onPause, onReset }) {
+  const medusaVulnerable = gameState.phase === PHASES.Phase1Vulnerability;
+  const dangerValue = gameState.phase === PHASES.Phase1GazeAttack && gazeInfo.isExposed ? 'Expuesto' : gameState.phase === PHASES.Phase1GazeAttack && gazeInfo.blocked ? 'Cobertura válida' : gameState.dangerStatus;
+  return (
+    <section className="hud-grid grid gap-3 rounded-2xl border border-[#7e6237]/45 bg-[#101522]/80 p-3 shadow-xl shadow-black/25 backdrop-blur-md">
+      <div className="min-w-0 transition-enter" key={gameState.currentPhase}>
+        <p className="text-xs uppercase tracking-[0.2em] text-[#c4aa70]">Fase actual</p>
+        <h1 className="mt-1 font-serif text-[clamp(1.05rem,3vw,1.6rem)] leading-tight text-[#f4e5c2]">{gameState.currentPhase}</h1>
+        <div className="mt-3 rounded-xl border border-[#303643] bg-[#0b101a]/70 p-2">
+          <MirrorAssembly phase={gameState.phase} completed={gameState.phase !== PHASES.MuseumIntro} reflectionCount={gameState.reflectionCount} eventNonce={gameState.eventNonce} />
+        </div>
+      </div>
+      <div className="min-w-0 rounded-xl border border-[#2d4b40] bg-[#08130f]/70 p-3">
+        <div className="mb-2 flex items-center justify-between gap-3 text-sm"><span className="text-stone-300">Progreso ritual</span><span key={gameState.reflectionCount} className="counter-pop font-semibold text-[#d6b56f]">{progressLabel}</span></div>
+        <div className="h-2 overflow-hidden rounded-full bg-[#18202b]"><div className="h-full rounded-full bg-gradient-to-r from-[#86633a] via-[#d0ad65] to-[#264f42] transition-all duration-500" style={{ width: `${Math.max(4, (gameState.reflectionCount / 3) * 100)}%` }} /></div>
+        <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+          <StatusPill label="Peligro" value={dangerValue} tone="red" />
+          <StatusPill label="Medusa" value={medusaVulnerable ? 'Vulnerable' : gameState.medusaStatus} tone={medusaVulnerable ? 'gold' : 'green'} />
+          <StatusPill label="Intentos" value={gameState.failedAttempts} tone="purple" />
+          <StatusPill label="Ayuda" value={assist.label} tone="gold" />
+        </div>
+        <FeedbackRibbon message={gameState.feedbackMessage} tone={PHASE_META[gameState.phase]?.tone} presentationMode={presentationMode} />
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+        <IconButton onClick={onPause} label={gameState.isPaused ? 'Reanudar' : 'Pausar'}>{gameState.isPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}</IconButton>
+        <IconButton onClick={onReset} label="Reiniciar demostración"><RotateCcw className="h-4 w-4" /></IconButton>
+      </div>
+    </section>
+  );
+}
+
+function ArenaScene({ gameState, assist, gazeInfo, activeReflection, isNearActiveReflection, isInFinalZone, timingIsCorrect, settings, onStart }) {
+  const showGazeCone = [PHASES.Phase1GazeWarning, PHASES.Phase1GazeAttack].includes(gameState.phase);
+  const showPortal = [PHASES.EnteringArena, PHASES.PhaseTransition].includes(gameState.phase);
+  const isPhase2 = [PHASES.PhaseTransition, PHASES.Phase2Preparation, PHASES.Phase2FinalAttack].includes(gameState.phase);
+  return (
+    <section className={`arena-shell relative min-h-[clamp(390px,64dvh,680px)] overflow-hidden rounded-[1.6rem] border border-[#8b6f3d]/50 bg-[#101522] shadow-2xl shadow-black/40 ${gameState.eventType === 'defeat' ? 'impact-shake' : ''} ${isPhase2 ? 'phase-two-lighting' : ''}`} aria-label="Arena ritual del enfrentamiento contra Medusa">
+      <CinematicOverlay phase={gameState.phase} eventType={gameState.eventType} eventNonce={gameState.eventNonce} motionAllowed={settings.motionAllowed} />
+      <div className={`arena-camera absolute inset-0 ${cameraClass(gameState.phase)}`}>
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(67,57,45,0.72),rgba(11,16,26,0.94)_62%,#060910_100%)]" />
+        <div className="absolute inset-4 rounded-[1.4rem] border border-[#c2a15f]/30 opacity-80 bg-[repeating-linear-gradient(90deg,rgba(244,229,194,0.05)_0_10px,transparent_10px_20px),repeating-linear-gradient(0deg,rgba(244,229,194,0.04)_0_10px,transparent_10px_20px)]" />
+        <RomanArenaPattern />
+        <div className="absolute left-1/2 top-1/2 h-[58%] w-[76%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border border-[#7e6237]/50 bg-[#0b101a]/45 shadow-inner shadow-black/60" />
+        <FinalZone isActive={isPhase2} isInFinalZone={isInFinalZone} assist={assist} />
+        {showPortal && <PortalEffect />}
+        {showGazeCone && <div className={`gaze-cone absolute left-1/2 top-[16%] z-[4] h-[72%] w-[62%] -translate-x-1/2 blur-[1px] ${gameState.phase === PHASES.Phase1GazeAttack ? 'opacity-80 bg-gradient-to-b from-[#743737]/75 via-[#5a1730]/45 to-transparent' : 'opacity-55 bg-gradient-to-b from-[#d0ad65]/40 via-[#5a1730]/30 to-transparent'}`} style={{ clipPath: 'polygon(50% 0%, 0% 100%, 100% 100%)' }} />}
+        {assist.visualHelp && activeReflection && <svg className="pointer-events-none absolute inset-0 z-[6] h-full w-full"><line x1={`${gameState.player.x}%`} y1={`${gameState.player.y}%`} x2={`${activeReflection.x}%`} y2={`${activeReflection.y}%`} stroke="rgba(208,173,101,0.5)" strokeWidth="1.5" strokeDasharray="6 6" /></svg>}
+        {gameState.phase === PHASES.Phase2FinalAttack && timingIsCorrect && <ReflectedBeam from={gameState.player} to={MEDUSA_POSITION} />}
+        {COVER_OBJECTS.map((cover) => <CoverObject key={cover.id} {...cover} isBlocking={gazeInfo.blockedBy?.id === cover.id} assist={assist} />)}
+        {REFLECTION_POINTS.map((point) => <ReflectionPoint key={point.id} {...point} isActivated={gameState.activatedReflections.includes(point.id)} isActive={gameState.activeReflectionId === point.id} isNear={gameState.activeReflectionId === point.id && isNearActiveReflection} assist={assist} eventNonce={gameState.eventNonce} />)}
+        <MedusaPlaceholder gameState={gameState} />
+        <PlayerPlaceholder gameState={gameState} gazeInfo={gazeInfo} isNearActiveReflection={isNearActiveReflection} isInFinalZone={isInFinalZone} />
+        <AfraniaArenaGuide />
+      </div>
+      {gameState.phase === PHASES.MuseumIntro && <IntroOverlay onStart={onStart} />}
+      {gameState.phase === PHASES.Defeat && <DefeatOverlay reason={gameState.defeatReason} motionAllowed={settings.motionAllowed} />}
+      {gameState.phase === PHASES.Respawn && <RespawnOverlay />}
+      {gameState.phase === PHASES.Phase2FinalAttack && <FinalTimingPanel value={gameState.timingValue} assist={assist} timingIsCorrect={timingIsCorrect} />}
+      {gameState.isPaused && <PauseOverlay />}
+      <div className="arena-status absolute bottom-4 left-4 right-4 z-30 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#5c4a2a]/60 bg-[#070b12]/70 px-3 py-2 backdrop-blur-md">
+        <StatusPill label="Jugador" value={gameState.playerStatus} tone="gold" />
+        <StatusPill label="Medusa" value={gameState.medusaStatus} tone="green" />
+        <StatusPill label="Línea visual" value={gameState.phase === PHASES.Phase1GazeAttack ? (gazeInfo.blocked ? 'Bloqueada' : gazeInfo.inCone ? 'Directa' : 'Fuera de cono') : 'Inactiva'} tone={gazeInfo.isExposed ? 'red' : 'purple'} />
+        <StatusPill label="Mirall" value={gameState.reflectionCount >= 3 ? 'Despierto' : 'Cargando'} tone="purple" />
+      </div>
+    </section>
+  );
+}
+
+function cameraClass(phase) {
+  if (phase === PHASES.EnteringArena) return 'camera-portal';
+  if (phase === PHASES.Phase1GazeWarning) return 'camera-warning';
+  if (phase === PHASES.Phase1GazeAttack) return 'camera-danger';
+  if (phase === PHASES.Phase1Vulnerability) return 'camera-vulnerable';
+  if (phase === PHASES.PhaseTransition) return 'camera-transition';
+  if (phase === PHASES.Phase2FinalAttack) return 'camera-final';
+  return 'camera-default';
+}
+
+function InteractionPrompt({ gameState, activeReflection, isNearActiveReflection, isInFinalZone, timingIsCorrect, presentationMode, onPrimaryAction }) {
+  const message = contextMessage(gameState, activeReflection, isNearActiveReflection, isInFinalZone, timingIsCorrect);
+  const buttonLabel = gameState.phase === PHASES.MuseumIntro ? 'Entrar en la arena' : gameState.phase === PHASES.Phase2FinalAttack ? 'Levantar espejo' : gameState.phase === PHASES.Phase1Vulnerability ? 'Activar reflejo' : 'Interactuar';
+  return (
+    <section className={`grid gap-3 rounded-2xl border border-[#5c4a2a]/55 bg-[#101522]/80 p-3 shadow-xl shadow-black/25 backdrop-blur-md sm:grid-cols-[1fr_auto] sm:items-center ${presentationMode ? 'presentation-prompt' : ''}`} aria-live="polite">
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#d0ad65]/60 bg-[#241c13]">{gameState.phase === PHASES.Phase2FinalAttack ? <Wand2 className="h-5 w-5 text-[#f4e5c2]" /> : gameState.phase === PHASES.Phase1GazeAttack ? <EyeOff className="h-5 w-5 text-[#e0aaa0]" /> : <Hand className="h-5 w-5 text-[#d0ad65]" />}</div>
+        <div className="min-w-0"><p className="text-xs uppercase tracking-[0.2em] text-stone-500">Mensaje contextual</p><p key={message} className="objective-transition font-serif text-[clamp(1.1rem,4vw,1.45rem)] text-[#f4e5c2]">{message}</p></div>
+      </div>
+      <button onClick={onPrimaryAction} className={`min-h-11 rounded-xl border border-[#8b6f3d] bg-[#1b2330] px-4 text-sm font-semibold text-[#f4e5c2] hover:bg-[#263247] disabled:cursor-not-allowed disabled:opacity-45 ${INTERACTIVE}`} type="button" disabled={gameState.controlsLocked || gameState.isPaused}>{buttonLabel}</button>
+    </section>
+  );
+}
+
+function contextMessage(gameState, activeReflection, isNearActiveReflection, isInFinalZone, timingIsCorrect) {
+  if (gameState.isPaused) return 'Prototipo pausado';
+  if (gameState.phase === PHASES.MuseumIntro) return 'El Mirall está listo';
+  if (gameState.phase === PHASES.EnteringArena) return 'El portal te arrastra';
+  if (gameState.phase === PHASES.Phase1Preparation) return 'Localiza coberturas';
+  if (gameState.phase === PHASES.Phase1GazeWarning) return 'Escóndete';
+  if (gameState.phase === PHASES.Phase1GazeAttack) return 'Evita la mirada';
+  if (gameState.phase === PHASES.Phase1Vulnerability) return !activeReflection ? 'No hay reflejo activo' : isNearActiveReflection ? 'Activa el reflejo' : `Ve hacia ${activeReflection.label}`;
+  if (gameState.phase === PHASES.Phase1Completed) return 'El Mirall responde';
+  if (gameState.phase === PHASES.PhaseTransition) return 'Prepárate';
+  if (gameState.phase === PHASES.Phase2Preparation) return isInFinalZone ? 'Ataque final iniciado' : 'Ve a la zona final';
+  if (gameState.phase === PHASES.Phase2FinalAttack) return timingIsCorrect ? 'Levanta el espejo' : 'Espera el momento';
+  if (gameState.phase === PHASES.Defeat) return 'Petrificado';
+  if (gameState.phase === PHASES.Respawn) return 'Reapareciendo';
+  return 'Interactúa';
+}
+
+function PresentationPanel({ onSkipPhase, onReset, onRepeatPhase2, onFullscreen }) {
+  return <Panel><div className="flex items-center gap-2"><Presentation className="h-4 w-4 text-[#f4e5c2]" /><p className="text-xs uppercase tracking-[0.2em] text-[#f4e5c2]">Modo presentación</p></div><div className="mt-3 grid grid-cols-2 gap-2"><MiniActionButton onClick={onSkipPhase} label="Siguiente estado" /><MiniActionButton onClick={onRepeatPhase2} label="Repetir fase 2" /><MiniActionButton onClick={onReset} label="Reiniciar demo" /><MiniActionButton onClick={onFullscreen} label="Pantalla completa" icon={<Maximize2 className="h-3.5 w-3.5" />} /></div></Panel>;
+}
+
+function ObjectivePanel({ gameState, assist }) {
+  return <Panel><div className="flex items-center justify-between gap-3"><p className="text-xs uppercase tracking-[0.2em] text-[#c4aa70]">Objetivo</p><div className="flex items-center gap-2"><GazeSymbolIcon /><StatueCoverIcon /><PortalIcon /></div></div><h2 className="mt-2 font-serif text-xl text-[#f4e5c2]">Ritual de reflejo</h2><p key={gameState.currentObjective} className="objective-transition mt-3 text-sm leading-relaxed text-stone-300">{gameState.currentObjective}</p><RomanMosaicStrip className="mt-4" /><div className="mt-4 grid grid-cols-3 gap-2">{[1,2,3].map((item)=><div key={item} className={`rounded-xl border p-3 text-center ${gameState.activatedReflections.includes(item) ? 'counter-pop border-[#d0ad65]/70 bg-[#2b2315] text-[#f4e5c2]' : 'border-[#343946] bg-[#0b101a] text-stone-500'}`}><Gem className="mx-auto mb-1 h-4 w-4" /><span className="text-xs">Reflejo {item}</span></div>)}</div><div className="mt-4 rounded-xl border border-[#303643] bg-[#0b101a]/70 p-3"><p className="text-xs uppercase tracking-[0.18em] text-stone-500">Asistencia adaptativa</p><p className="mt-1 text-sm font-semibold text-[#f4e5c2]">{assist.label}</p><p className="mt-1 text-xs leading-relaxed text-stone-400">{assist.description}</p></div></Panel>;
+}
+
+function ControlsPanel({ gameState, onPrimaryAction, setTouchVector }) {
+  const disabled = gameState.controlsLocked || gameState.isPaused;
+  return <Panel><p className="text-xs uppercase tracking-[0.2em] text-[#c4aa70]">Controles</p><div className="mt-4 grid grid-cols-2 gap-2"><ControlCard keyText="WASD" label="Moverse" icon={<Move className="h-4 w-4 text-[#d0ad65]" />} /><ControlCard keyText="Flechas" label="Moverse" icon={<Move className="h-4 w-4 text-[#d0ad65]" />} /><ControlCard keyText="E / Espacio" label="Interactuar" icon={<Hand className="h-4 w-4 text-[#d0ad65]" />} /><ControlCard keyText="Botón" label="Levantar espejo" icon={<Shield className="h-4 w-4 text-[#d0ad65]" />} /></div><TouchControls disabled={disabled} onPrimaryAction={onPrimaryAction} setTouchVector={setTouchVector} mirrorMode={gameState.phase === PHASES.Phase2FinalAttack} /></Panel>;
+}
+
+function TouchControls({ disabled, onPrimaryAction, setTouchVector, mirrorMode }) {
+  const stop = () => setTouchVector({ x: 0, y: 0 });
+  const cls = `flex min-h-11 items-center justify-center rounded-xl border border-[#5c4a2a] bg-[#151b28] text-[#f2dfb4] hover:bg-[#20283a] disabled:cursor-not-allowed disabled:opacity-40 ${INTERACTIVE}`;
+  return <div className="mt-4"><p className="mb-2 text-xs uppercase tracking-[0.18em] text-stone-500">Controles táctiles</p><div className="touch-controls grid grid-cols-[minmax(130px,1fr)_minmax(120px,1fr)] gap-3"><div className="grid grid-cols-3 gap-1"><div /><button className={cls} disabled={disabled} onPointerDown={()=>setTouchVector({x:0,y:-1})} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} type="button" aria-label="Mover arriba"><ChevronUp className="h-5 w-5" /></button><div /><button className={cls} disabled={disabled} onPointerDown={()=>setTouchVector({x:-1,y:0})} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} type="button" aria-label="Mover izquierda"><ChevronLeft className="h-5 w-5" /></button><button className={cls} disabled={disabled} onPointerDown={stop} type="button" aria-label="Detener movimiento"><Move className="h-5 w-5" /></button><button className={cls} disabled={disabled} onPointerDown={()=>setTouchVector({x:1,y:0})} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} type="button" aria-label="Mover derecha"><ChevronRight className="h-5 w-5" /></button><div /><button className={cls} disabled={disabled} onPointerDown={()=>setTouchVector({x:0,y:1})} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} type="button" aria-label="Mover abajo"><ChevronDown className="h-5 w-5" /></button><div /></div><button onClick={onPrimaryAction} disabled={disabled} className={`min-h-[132px] rounded-2xl border border-[#8b6f3d] bg-[#241c13] px-3 text-sm font-semibold text-[#f4e5c2] hover:bg-[#302719] disabled:cursor-not-allowed disabled:opacity-40 ${INTERACTIVE}`} type="button">{mirrorMode ? 'Levantar espejo' : 'Interactuar'}</button></div></div>;
+}
+
+function SettingsPanel({ settings }) {
+  return <Panel><div className="flex items-center gap-2"><Waves className="h-4 w-4 text-[#d0ad65]" /><p className="text-xs uppercase tracking-[0.2em] text-[#c4aa70]">Ajustes UX</p></div><div className="mt-4 space-y-2"><ToggleRow label="Sonido" description={settings.audioUnlocked ? 'Tonos sintetizados activos tras interacción.' : 'Se activará solo tras una interacción.'} checked={settings.soundEnabled} onChange={settings.toggleSound} /><ToggleRow label="Movimiento reducido" description={settings.systemReducedMotion ? 'Preferencia del sistema detectada.' : 'Reduce zooms, partículas y vibraciones.'} checked={settings.manualReducedMotion || settings.systemReducedMotion} disabled={settings.systemReducedMotion} onChange={() => settings.setManualReducedMotion((value) => !value)} /><ToggleRow label="Pausar animaciones" description="Detiene efectos intensos sin pausar el juego." checked={settings.animationsPaused} onChange={() => settings.setAnimationsPaused((value) => !value)} /><ToggleRow label="Modo presentación" description="Muestra controles útiles para demo con cliente." checked={settings.presentationMode} onChange={() => settings.setPresentationMode((value) => !value)} /></div></Panel>;
+}
+
+function CulturalPanel({ phase, isOpen, onToggle }) {
+  const capsule = capsuleForPhase(phase);
+  return <Panel><div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2"><Info className="h-4 w-4 text-[#d0ad65]" /><p className="text-xs uppercase tracking-[0.2em] text-[#c4aa70]">Información cultural</p></div><button onClick={onToggle} className={`rounded-lg border border-[#303643] px-2 py-1 text-xs text-stone-300 hover:bg-[#151b28] ${INTERACTIVE}`} type="button">{isOpen ? 'Ocultar' : 'Mostrar'}</button></div>{isOpen ? <div className="mt-3 rounded-xl border border-[#303643] bg-[#0b101a]/75 p-3"><div className="flex items-center gap-2"><BookOpen className="h-4 w-4 text-[#d0ad65]" /><p className="text-sm font-semibold text-[#f4e5c2]">{capsule.title}</p></div><p className="mt-2 text-sm leading-relaxed text-stone-300">{capsule.text}</p></div> : <p className="mt-3 text-xs leading-relaxed text-stone-500">Abre este panel durante pausas o entre acciones para consultar contexto cultural.</p>}</Panel>;
+}
+
+function capsuleForPhase(phase) {
+  if ([PHASES.MuseumIntro, PHASES.EnteringArena].includes(phase)) return CULTURAL_CAPSULES[2];
+  if ([PHASES.Phase1Preparation, PHASES.Phase1GazeWarning, PHASES.Phase1GazeAttack, PHASES.Phase1Vulnerability].includes(phase)) return CULTURAL_CAPSULES[1];
+  if ([PHASES.Phase1Completed, PHASES.PhaseTransition].includes(phase)) return CULTURAL_CAPSULES[0];
+  return CULTURAL_CAPSULES[3];
+}
+
+function ResultsScreen({ gameState, assist, settings, conceptPanelOpen, onToggleConcept, onReset, onRepeatPhase2 }) {
+  return <section className="mx-auto flex min-h-[calc(100dvh-150px)] max-w-5xl items-center justify-center"><div className="modal-enter w-full rounded-[2rem] border border-[#8b6f3d]/55 bg-[#101522]/90 p-5 shadow-2xl shadow-black/40 sm:p-8 lg:p-10"><div className="flex flex-wrap items-center justify-between gap-4"><div className="min-w-0"><p className="text-xs uppercase tracking-[0.22em] text-[#c4aa70]">Pantalla final</p><h1 className="mt-3 font-serif text-[clamp(2rem,7vw,4rem)] leading-none text-[#f4e5c2]">La verdad rompe la maldición</h1><p className="mt-4 max-w-3xl text-[clamp(0.95rem,2.4vw,1.15rem)] leading-relaxed text-stone-300">La joven ha sido liberada y el recorrido por Ilerda llega a su desenlace. El conocimiento adquirido durante la experiencia se convierte en la herramienta que permite resolver el conflicto.</p></div><div className="victory-medal rounded-2xl border border-[#d0ad65]/55 bg-[#241c13] p-3"><Trophy className="h-10 w-10 text-[#f4e5c2]" /></div></div><RomanMosaicStrip className="mt-5" /><div className="mt-6 grid gap-4 lg:grid-cols-3"><ResultCard title="Medusa petrificada"><MedusaIllustration className="mx-auto h-[140px] w-full grayscale opacity-80" petrified /></ResultCard><ResultCard title="La joven recupera su forma"><FreedGirlPortrait /></ResultCard><ResultCard title="Afrania cierra el relato"><AfraniaPortrait /></ResultCard></div><div className="mt-5 rounded-2xl border border-[#303643] bg-[#0b101a]/75 p-4"><p className="text-lg font-semibold text-[#f4e5c2]">“La verdad ha roto la maldición. La historia de Ilerda también continúa contigo.”</p><p className="mt-2 text-sm text-stone-400">Afrania</p></div><div className="mt-6 grid gap-3 rounded-2xl border border-[#303643] bg-[#0b101a]/75 p-4 text-left sm:grid-cols-3"><StatusPill label="Reflejos" value={`${gameState.reflectionCount}/3`} tone="green" /><StatusPill label="Intentos" value={gameState.failedAttempts} tone="purple" /><StatusPill label="Ayuda" value={assist.label} tone="gold" /></div>{conceptPanelOpen && <div className="mt-5 grid gap-3 rounded-2xl border border-[#8b6f3d]/45 bg-[#0b101a]/75 p-4 md:grid-cols-2">{CLIENT_CONCEPT.map(([title, text])=><div key={title} className="rounded-xl border border-[#303643] bg-[#101522]/75 p-3"><p className="font-serif text-lg text-[#f4e5c2]">{title}</p><p className="mt-2 text-sm leading-relaxed text-stone-300">{text}</p></div>)}</div>}<div className="mt-7 flex flex-col gap-2 sm:flex-row sm:flex-wrap"><PrimaryButton onClick={onReset}>Repetir experiencia</PrimaryButton><SecondaryButton onClick={onRepeatPhase2}>Volver a la fase final</SecondaryButton><GhostButton onClick={onToggleConcept}>Explorar el concepto</GhostButton><SoundToggle settings={settings} /></div><p className="mt-6 text-center text-[11px] leading-relaxed text-stone-500">Demo conceptual autocontenida, sin backend ni recursos externos. Representa una posible futura implementación en Unity.</p></div></section>;
+}
+
+function DialoguePanel({ dialogue, eventNonce }) {
+  const speakerTone = dialogue.speaker === 'Medusa' ? 'border-[#2f755f] text-[#b7d2bf]' : dialogue.speaker === 'Sistema' ? 'border-[#7d3636] text-[#e0aaa0]' : 'border-[#8b6f3d] text-[#d0ad65]';
+  return <section className="rounded-2xl border border-[#7e6237]/45 bg-[#0d121d]/90 p-4 shadow-xl shadow-black/25 backdrop-blur-md"><div key={`${dialogue.speaker}-${dialogue.text}-${eventNonce}`} className="dialogue-enter grid gap-3 sm:grid-cols-[70px_1fr] sm:items-start"><div className="mx-auto hidden sm:block"><SpeakerAvatar speaker={dialogue.speaker} /></div><div className="min-w-0"><div className="flex flex-wrap items-center gap-3"><div className={`rounded-full border px-3 py-1 text-sm font-semibold ${speakerTone}`}>{dialogue.speaker}</div><p className="text-xs uppercase tracking-[0.2em] text-stone-500">Narrativa en escena</p></div><p className="mt-3 text-[clamp(0.95rem,2.4vw,1.12rem)] leading-relaxed text-stone-200">{dialogue.text}</p></div></div></section>;
+}
+
+function PhaseIndicator({ currentPhase }) {
+  return <Panel><p className="text-xs uppercase tracking-[0.2em] text-[#c4aa70]">Máquina de estados</p><div className="mt-4 max-h-[230px] space-y-2 overflow-y-auto pr-1">{PHASE_ORDER.map((phase,index)=>{const active=currentPhase===phase;return <div key={phase} className={`flex items-center gap-3 rounded-xl border p-2 ${active?'border-[#d0ad65]/70 bg-[#2b2315]':'border-[#303643] bg-[#0b101a]/70'}`}><div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs ${active?'border-[#d0ad65] text-[#f4e5c2]':'border-[#454b58] text-stone-500'}`}>{index+1}</div><p className={`text-xs ${active?'text-[#f4e5c2]':'text-stone-400'}`}>{PHASE_META[phase].title}</p></div>})}</div></Panel>;
+}
+
+function CinematicOverlay({ phase, eventType, eventNonce, motionAllowed }) {
+  return <div className="pointer-events-none absolute inset-0 z-[2]"><div key={`${phase}-${eventNonce}`} className={`phase-wash phase-wash-${PHASE_META[phase]?.tone ?? 'arena'}`} /><div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_48%,rgba(0,0,0,0.45)_100%)]" />{motionAllowed && <><div className="ambient-particles">{Array.from({length:18}).map((_,index)=><span key={index} style={{left:`${8+((index*17)%84)}%`,top:`${12+((index*29)%76)}%`,animationDelay:`${(index%6)*0.45}s`}} />)}</div>{eventType==='defeat' && <div className="stone-particles">{Array.from({length:20}).map((_,index)=><span key={index} style={{left:`${25+((index*9)%52)}%`,top:`${32+((index*11)%36)}%`,animationDelay:`${(index%5)*0.05}s`}} />)}</div>}{eventType==='reflection' && <div className="reflection-celebration"><Sparkles className="h-10 w-10 text-[#f4e5c2]" /></div>}</>}</div>;
+}
+
+function FinalZone({ isActive, isInFinalZone, assist }) {
+  return <div className={`final-zone absolute z-[5] -translate-x-1/2 -translate-y-1/2 rounded-full border transition-all duration-300 ${isActive ? isInFinalZone ? 'border-[#d0ad65] bg-[#d0ad65]/20 shadow-[0_0_40px_rgba(208,173,101,0.35)]' : 'border-[#5d4d85]/80 bg-[#1b1025]/55 shadow-[0_0_40px_rgba(76,47,98,0.24)]' : 'border-[#4c2f62]/50 bg-[#1b1025]/30'} ${assist.visualHelp ? 'scale-110' : ''}`} style={{ left: `${FINAL_ZONE.x}%`, top: `${FINAL_ZONE.y}%`, width: `${FINAL_ZONE.radius * 3.4}%`, height: `${FINAL_ZONE.radius * 3.4}%` }} aria-label={isInFinalZone ? 'Jugador dentro de la zona final' : 'Zona final'}><div className="flex h-full items-center justify-center px-2 text-center"><div><MirrorSymbol size={24} glowing={isInFinalZone} /><p className="mt-1 font-serif text-xs text-[#f4e5c2] sm:text-sm">Mirall</p></div></div></div>;
+}
+
+function FinalTimingPanel({ value, assist, timingIsCorrect }) {
+  const zoneWidth = assist.timingZoneEnd - assist.timingZoneStart;
+  return <div className="timing-panel absolute left-1/2 top-4 z-40 w-[min(92%,560px)] -translate-x-1/2 rounded-2xl border border-[#8b6f3d]/70 bg-[#070b12]/86 p-4 shadow-2xl shadow-black/40 backdrop-blur-md"><div className="mb-2 flex items-center justify-between gap-3"><p className="text-xs uppercase tracking-[0.2em] text-[#c4aa70]">Timing del Mirall de la Veritat</p><p className={`text-sm font-semibold ${timingIsCorrect?'text-[#f4e5c2]':'text-stone-400'}`}>{timingIsCorrect?'Levanta ahora':'Espera el momento'}</p></div><div className="relative h-5 overflow-hidden rounded-full border border-[#303643] bg-[#101522]" role="progressbar" aria-label="Indicador de timing del Mirall" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)}><div className="absolute top-0 h-full bg-[#d0ad65]/40" style={{left:`${assist.timingZoneStart}%`,width:`${zoneWidth}%`}} /><div className={`absolute top-0 h-full w-1 rounded-full ${timingIsCorrect?'bg-[#f4e5c2]':'bg-[#e0aaa0]'}`} style={{left:`${value}%`}} /></div><p className="mt-2 text-xs text-stone-400">Señal textual: pulsa cuando el indicador atraviese la zona dorada.</p></div>;
+}
+
+function PlayerPlaceholder({ gameState, gazeInfo, isNearActiveReflection, isInFinalZone }) {
+  const protectedState = gameState.phase === PHASES.Phase1GazeAttack && gazeInfo.blocked;
+  const exposed = gameState.phase === PHASES.Phase1GazeAttack && gazeInfo.isExposed;
+  const highlight = exposed ? 'shadow-[0_0_32px_rgba(125,54,54,0.6)]' : protectedState ? 'safe-glow shadow-[0_0_34px_rgba(183,210,191,0.35)]' : isNearActiveReflection || isInFinalZone ? 'proximity-glow shadow-[0_0_32px_rgba(208,173,101,0.4)]' : 'shadow-xl shadow-black/40';
+  return <div className="absolute z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{left:`${gameState.player.x}%`,top:`${gameState.player.y}%`}}><div className={`rounded-full bg-[#0b101a]/35 p-1.5 ${highlight}`}><PlayerIllustration className={`h-[clamp(72px,13vw,108px)] w-[clamp(56px,10vw,86px)] ${gameState.phase===PHASES.Defeat?'grayscale opacity-70':''}`} /></div><div className={`mt-1 rounded-full border bg-[#070b12]/80 px-3 py-1 text-center text-[11px] shadow-lg shadow-black/30 ${protectedState?'border-[#b7d2bf]/70 text-[#b7d2bf]':isNearActiveReflection||isInFinalZone?'border-[#d0ad65]/80 text-[#f4e5c2]':'border-[#8b6f3d]/60 text-[#f4e5c2]'}`}>{protectedState?'Protegido':isNearActiveReflection?'Cerca del reflejo':isInFinalZone?'En zona final':'Aventurero romano'}</div></div>;
+}
+
+function MedusaPlaceholder({ gameState }) {
+  const isWarning = gameState.phase === PHASES.Phase1GazeWarning;
+  const isAttacking = [PHASES.Phase1GazeAttack, PHASES.Phase2FinalAttack].includes(gameState.phase);
+  const isVulnerable = gameState.phase === PHASES.Phase1Vulnerability;
+  return <div className="absolute z-20 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{left:`${MEDUSA_POSITION.x}%`,top:`${MEDUSA_POSITION.y}%`}}><div className={`rounded-full p-1 ${isAttacking||isWarning?'medusa-warning shadow-[0_0_34px_rgba(125,54,54,0.55)]':isVulnerable?'shadow-[0_0_34px_rgba(208,173,101,0.45)]':'shadow-[0_0_34px_rgba(36,77,64,0.45)]'}`}><MedusaIllustration className="h-[clamp(98px,15vw,136px)] w-[clamp(84px,13vw,118px)]" attacking={isAttacking||isWarning} petrified={gameState.phase===PHASES.Victory} /></div><div className="mt-1 rounded-full border border-[#2f755f]/70 bg-[#07110f]/85 px-3 py-1 text-center text-[11px] text-[#b7d2bf] shadow-lg shadow-black/30">Medusa</div></div>;
+}
+
+function CoverObject({ label, x, y, radius, size, isBlocking, assist }) {
+  const sizeClass = size === 'lg' ? 'h-[clamp(76px,11vw,112px)] w-[clamp(50px,7vw,80px)]' : size === 'md' ? 'h-[clamp(64px,10vw,96px)] w-[clamp(44px,6vw,64px)]' : 'h-[clamp(54px,8vw,80px)] w-[clamp(38px,5vw,56px)]';
+  return <div className="absolute z-10 -translate-x-1/2 -translate-y-1/2" style={{left:`${x}%`,top:`${y}%`}}>{assist.visualHelp && <div className="absolute left-1/2 top-1/2 rounded-full border border-[#d0ad65]/25 bg-[#d0ad65]/5" style={{width:`${radius*12}px`,height:`${radius*12}px`,transform:'translate(-50%, -50%)'}} />}<div className={`${sizeClass} flex items-end justify-center rounded-t-full border bg-gradient-to-b from-[#746f66] via-[#46443f] to-[#24262a] shadow-xl shadow-black/45 ${isBlocking?'safe-glow border-[#d0ad65] shadow-[0_0_30px_rgba(208,173,101,0.35)]':'border-[#7c7569]'}`}><StatueIllustration className="h-full w-full" /></div><p className="mt-1 rounded-full bg-[#070b12]/70 px-2 py-1 text-center text-[11px] text-stone-300 backdrop-blur-sm">{isBlocking?'Cobertura válida':label}</p></div>;
+}
+
+function ReflectionPoint({ label, x, y, isActivated, isActive, isNear, assist, eventNonce }) {
+  const toneClass = isActivated ? 'border-[#2f755f] bg-[#0f2b23] text-[#b7d2bf]' : isActive ? 'reflection-active border-[#d0ad65] bg-[#332919] text-[#f4e5c2] shadow-[0_0_32px_rgba(208,173,101,0.4)]' : 'border-[#46443f] bg-[#121722] text-stone-400';
+  return <button className={`absolute z-20 flex min-h-[56px] min-w-[56px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border px-2 py-2 text-[11px] transition sm:min-h-20 sm:min-w-20 sm:px-3 ${toneClass} ${assist.visualHelp && isActive?'scale-110':''} ${INTERACTIVE}`} style={{left:`${x}%`,top:`${y}%`}} type="button" aria-label={`${label}${isActive?', activo':''}${isNear?', jugador cerca':''}`}><Gem key={isActivated?`${label}-${eventNonce}`:label} className={`mb-1 h-4 w-4 ${isActivated?'gem-pop':''}`} /><span>{label}</span>{isNear && <span className="mt-1 text-[10px]">Pulsa E</span>}{isActivated && <span className="mt-1 text-[10px]">Alineado</span>}</button>;
+}
+
+function IntroOverlay({ onStart }) {
+  return <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070b12]/72 p-4 backdrop-blur-sm"><div className="modal-enter max-w-3xl rounded-[1.5rem] border border-[#8b6f3d]/70 bg-[#101522]/95 p-5 shadow-2xl shadow-black/40"><div className="grid gap-4 md:grid-cols-[180px_1fr]"><div className="mx-auto hidden max-w-[180px] md:block"><AfraniaPortrait /></div><div><div className="flex flex-wrap items-center gap-3"><Badge>Inicio en el museo</Badge><span className="rounded-full border border-[#5d4d85]/70 bg-[#1b1025] px-3 py-1 text-xs text-[#d8c6ff]">Explora Ilerda</span></div><h2 className="mt-3 font-serif text-[clamp(1.55rem,6vw,2.4rem)] text-[#f4e5c2]">El Mirall de la Veritat está completo</h2><p className="mt-3 text-sm leading-relaxed text-stone-300 sm:text-base">Tras superar las pruebas del Puerto, las Termas y la Domus, has reunido las sílabas ME, DU y SA. Cuando intentas liberar a la joven convertida en gorgona, la maldición despierta.</p><div className="mt-4 flex flex-wrap items-center gap-3">{FRAGMENTS.map((fragment)=><FragmentChip key={fragment.id} label={fragment.id} color={fragment.color} active />)}<span className="text-sm text-stone-400">⟶</span><MirrorSymbol size={52} glowing /></div><PrimaryButton className="mt-5" onClick={onStart}>Entrar en la arena ritual</PrimaryButton></div></div></div></div>;
+}
+
+function DefeatOverlay({ reason, motionAllowed }) {
+  return <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#160b10]/75 p-4 backdrop-blur-sm"><div className="modal-enter max-w-lg rounded-[1.5rem] border border-[#7d3636]/70 bg-[#1a1015]/95 p-5 text-center shadow-2xl shadow-black/50"><StoneTextureBadge /><AlertTriangle className="mx-auto mt-3 h-10 w-10 text-[#e0aaa0]" /><h2 className="mt-3 font-serif text-3xl text-[#f4e5c2]">Petrificación</h2><p className="mt-3 text-sm leading-relaxed text-[#e8c7c0]">{reason}</p>{motionAllowed && <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#3b2c2d]"><div className="defeat-progress h-full bg-[#d1c7b1]" /></div>}</div></div>;
+}
+
+function RespawnOverlay() {
+  return <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#070b12]/70 p-4 backdrop-blur-sm"><div className="modal-enter rounded-[1.5rem] border border-[#8b6f3d]/70 bg-[#101522]/95 p-5 text-center shadow-2xl shadow-black/40"><RotateCcw className="mx-auto h-9 w-9 animate-spin text-[#d0ad65]" /><h2 className="mt-3 font-serif text-2xl text-[#f4e5c2]">Reapareciendo</h2><p className="mt-2 text-sm text-stone-300">La arena reajusta el ritual para que vuelvas a intentarlo.</p></div></div>;
+}
+
+function PauseOverlay() {
+  return <div className="absolute inset-0 z-50 flex items-center justify-center bg-[#070b12]/65 p-4 backdrop-blur-sm"><div className="modal-enter rounded-[1.5rem] border border-[#8b6f3d]/70 bg-[#101522]/95 p-5 text-center shadow-2xl shadow-black/40"><Pause className="mx-auto h-9 w-9 text-[#d0ad65]" /><h2 className="mt-3 font-serif text-2xl text-[#f4e5c2]">Prototipo pausado</h2><p className="mt-2 text-sm text-stone-300">Puedes leer la información cultural desde el panel lateral.</p></div></div>;
+}
+
+function FeedbackRibbon({ message, tone, presentationMode }) {
+  const cls = tone === 'danger' || tone === 'defeat' ? 'border-[#7d3636]/55 text-[#e0aaa0]' : ['vulnerable','celebration','victory'].includes(tone) ? 'border-[#d0ad65]/55 text-[#f4e5c2]' : 'border-[#5d4d85]/55 text-[#d8c6ff]';
+  return <div className={`feedback-ribbon mt-3 rounded-xl border bg-[#070b12]/70 px-3 py-2 text-xs ${presentationMode?'text-sm font-semibold':''} ${cls}`} aria-live="polite">{message}</div>;
+}
+
+function MirrorAssembly({ phase, completed, reflectionCount, eventNonce }) {
+  return <div className="flex flex-wrap items-center gap-2 sm:gap-3"><div className="flex flex-wrap items-center gap-2">{FRAGMENTS.map((fragment,index)=><FragmentChip key={fragment.id} label={fragment.id} color={fragment.color} active={phase!==PHASES.MuseumIntro || reflectionCount >= index+1} />)}</div><span className="text-[10px] uppercase tracking-[0.16em] text-stone-500 sm:text-xs">{phase===PHASES.MuseumIntro?'Reconstrucción':'Mirall completo'}</span><div key={eventNonce} className={completed?'mirror-flash':'opacity-50'}><MirrorSymbol size={44} glowing={completed} /></div></div>;
+}
+
+function FragmentChip({ label, color, active }) {
+  return <div className={`flex items-center gap-1.5 rounded-full border bg-[#141b27] px-2 py-1 ${active?'border-[#d0ad65]/40 text-[#f4e5c2]':'border-white/10 text-stone-500'}`}><svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 1.5 15 6v6L9 16.5 3 12V6Z" fill={active?color:'#333946'} opacity="0.9" stroke={active?'#f4e5c2':'#707070'} strokeWidth="0.8" /></svg><span className="text-[11px] font-semibold">{label}</span></div>;
+}
+
+function RomanArenaPattern() {
+  return <div className="pointer-events-none absolute inset-0 opacity-[0.08]"><svg className="h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none"><defs><pattern id="arenaMosaic" x="0" y="0" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="transparent" /><path d="M0 4H8M4 0V8" stroke="#f4e5c2" strokeWidth="0.25" /><circle cx="4" cy="4" r="0.55" fill="#d0ad65" /></pattern></defs><rect width="100" height="100" fill="url(#arenaMosaic)" /></svg></div>;
+}
+
+function RomanMosaicStrip({ className = '' }) {
+  return <div className={`h-4 overflow-hidden rounded-lg border border-[#5c4a2a]/50 bg-[#0b101a] ${className}`}><svg className="h-full w-full" viewBox="0 0 120 14" preserveAspectRatio="none"><rect width="120" height="14" fill="#0b101a" />{Array.from({length:30}).map((_,index)=>{const x=index*4;return <g key={index}><rect x={x} y="1" width="4" height="12" fill={index%2?'#caa95f':'#2f755f'} opacity="0.18" /><path d={`M${x} 7h4`} stroke="#f4e5c2" strokeWidth="0.4" opacity="0.6" /><path d={`M${x+2} 1v12`} stroke="#f4e5c2" strokeWidth="0.35" opacity="0.4" /></g>})}</svg></div>;
+}
+
+function MirrorSymbol({ size = 40, glowing = false }) {
+  return <svg width={size} height={size} viewBox="0 0 52 52" aria-hidden="true" className={glowing?'drop-shadow-[0_0_10px_rgba(208,173,101,0.35)]':''}><circle cx="26" cy="20" r="14" fill="#162131" stroke="#d0ad65" strokeWidth="2.2" /><circle cx="26" cy="20" r="9" fill="#2a3a53" stroke="#f4e5c2" strokeWidth="1.2" /><path d="M22 34h8l2 11H20Z" fill="#8b6f3d" stroke="#d0ad65" strokeWidth="1.2" /><path d="M26 13l1.8 3.6 4 .6-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.6Z" fill="#f4e5c2" opacity="0.9" /></svg>;
+}
+
+function GazeSymbolIcon(){return <svg width="20" height="20" viewBox="0 0 28 28" aria-hidden="true"><path d="M2 14s4-6 12-6 12 6 12 6-4 6-12 6S2 14 2 14Z" fill="#1a2333" stroke="#d0ad65" strokeWidth="1.3" /><circle cx="14" cy="14" r="4.1" fill="#743737" stroke="#f4e5c2" strokeWidth="1" /><circle cx="14" cy="14" r="1.5" fill="#f4e5c2" /></svg>}
+function StatueCoverIcon(){return <svg width="20" height="20" viewBox="0 0 28 28" aria-hidden="true"><path d="M10 5h8l-1 4h-6ZM9 10h10v10H9Zm-2 10h14v3H7Z" fill="#66615a" stroke="#d1c7b1" strokeWidth="1" /><path d="M3 14h4" stroke="#d0ad65" strokeWidth="1.4" /><path d="M4 12l3 2-3 2" fill="none" stroke="#d0ad65" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+function PortalIcon(){return <svg width="20" height="20" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="10" fill="#1b1025" stroke="#d0ad65" strokeWidth="1.1" /><circle cx="14" cy="14" r="6.5" fill="none" stroke="#7d6dc0" strokeWidth="1.1" strokeDasharray="3 2" /><path d="M8 14h12M14 8v12" stroke="#d8c6ff" strokeWidth="1" opacity="0.85" /></svg>}
+
+function StoneTextureBadge(){return <div className="mx-auto h-14 w-14 overflow-hidden rounded-2xl border border-[#9a9489]/70 bg-[#5d5a55]"><svg className="h-full w-full" viewBox="0 0 56 56" aria-hidden="true"><rect width="56" height="56" fill="#6a665f" /><path d="M0 11 56 0M-4 28 60 14M0 43 56 30M-4 56 60 44" stroke="#8c877e" strokeWidth="2.5" opacity="0.7" /><path d="M0 6 10 12 18 8 28 16 38 11 47 16 56 10V0H0Z" fill="#807b72" opacity="0.5" /></svg></div>}
+function PortalEffect(){return <div className="pointer-events-none absolute inset-0 z-[3] flex items-center justify-center"><div className="portal-orb relative h-[210px] w-[210px] sm:h-[260px] sm:w-[260px]"><div className="absolute inset-0 rounded-full border-2 border-[#d0ad65]/55" /><div className="absolute inset-[10%] rounded-full border border-[#7d6dc0]/70" /><div className="absolute inset-[18%] rounded-full border border-[#2f755f]/60" /><div className="absolute inset-[28%] rounded-full bg-[radial-gradient(circle,#6a4ca6_0%,rgba(65,37,111,0.56)_45%,transparent_72%)] blur-md" /></div></div>}
+function ReflectedBeam({from,to}){return <svg className="pointer-events-none absolute inset-0 z-[7] h-full w-full"><defs><linearGradient id="beamGradient" x1="0%" y1="100%" x2="0%" y2="0%"><stop offset="0%" stopColor="rgba(244,229,194,0.0)" /><stop offset="40%" stopColor="rgba(244,229,194,0.95)" /><stop offset="70%" stopColor="rgba(208,173,101,0.95)" /><stop offset="100%" stopColor="rgba(183,210,191,0.2)" /></linearGradient></defs><line className="animated-beam" x1={`${from.x}%`} y1={`${from.y-6}%`} x2={`${to.x}%`} y2={`${to.y+5}%`} stroke="url(#beamGradient)" strokeWidth="6" strokeLinecap="round" /><line x1={`${from.x}%`} y1={`${from.y-6}%`} x2={`${to.x}%`} y2={`${to.y+5}%`} stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" opacity="0.95" /></svg>}
+
+function PlayerIllustration({className=''}){return <svg className={className} viewBox="0 0 80 110" aria-hidden="true"><defs><linearGradient id="shieldReflect" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor="#f4e5c2" /><stop offset="50%" stopColor="#9eb5c8" /><stop offset="100%" stopColor="#243042" /></linearGradient></defs><ellipse cx="39" cy="106" rx="22" ry="3.5" fill="#000" opacity="0.22" /><circle cx="40" cy="18" r="10" fill="#d9b89c" /><path d="M30 10q10-10 20 0v6H30Z" fill="#5c3f2a" /><path d="M29 30h22l5 14-16 9-16-9Z" fill="#7a5234" stroke="#d0ad65" strokeWidth="1" /><path d="M34 30h12v21H34Z" fill="#3b5687" /><path d="M23 43 18 62 25 65 31 48M57 43l5 19-7 3-6-17" fill="#b57e43" /><path d="M31 49v25M49 49v25" stroke="#6a482f" strokeWidth="6" strokeLinecap="round" /><path d="M30 74 24 100M50 74l6 26" stroke="#8a5a37" strokeWidth="6" strokeLinecap="round" /><path d="M18 96h12M48 96h12" stroke="#43291c" strokeWidth="4" strokeLinecap="round" /><circle cx="62" cy="50" r="16" fill="url(#shieldReflect)" stroke="#d0ad65" strokeWidth="2.5" /><circle cx="62" cy="50" r="6" fill="none" stroke="#f4e5c2" strokeWidth="1.1" /><path d="M56 44l12 12" stroke="#ffffff" strokeWidth="1.3" opacity="0.7" /></svg>}
+function MedusaIllustration({className='',attacking=false,petrified=false}){const skin=petrified?'#8b877e':'#49705d';const wing=petrified?'#807a73':'#90969d';const bronze=petrified?'#8a8177':'#b57e43';const eye=attacking?'#e0aaa0':'#d7e7dc';return <svg className={className} viewBox="0 0 110 150" aria-hidden="true"><ellipse cx="56" cy="144" rx="30" ry="4.5" fill="#000" opacity="0.2" /><path d="M30 48 12 70 18 86 36 66Z" fill={wing} opacity="0.75" /><path d="M80 48 98 70 92 86 74 66Z" fill={wing} opacity="0.75" /><path d="M40 82q15-10 30 0v22q-8 10-15 18-8-8-15-18Z" fill="#1c2531" stroke="#d0ad65" strokeWidth="1" /><path d="M38 84q17 10 34 0" stroke="#5d4d85" strokeWidth="1.4" opacity="0.7" /><path d="M38 84 28 105 34 108 45 89M72 84l10 21-6 3-11-19" fill={bronze} /><path d="M54 16c10 0 17 7 17 16 0 10-8 18-17 18s-17-8-17-18c0-9 7-16 17-16Z" fill={skin} /><circle className={attacking?'medusa-eye-pulse':''} cx="49" cy="26" r="2.2" fill={eye} /><circle className={attacking?'medusa-eye-pulse':''} cx="60" cy="26" r="2.2" fill={eye} /><path d="M47 19c-4-10-12-11-14-17M54 16c1-9 8-13 8-16M61 18c5-8 13-8 16-13M41 23c-8-4-15-2-19-4M66 23c8-4 15-2 19-4" stroke="#2f755f" strokeWidth="5" strokeLinecap="round" /><circle cx="27" cy="18" r="2" fill="#b7d2bf" /><circle cx="77" cy="11" r="2" fill="#b7d2bf" /><path d="M46 104c-5 7-7 13-5 18 1 4 5 7 8 10M63 104c8 10 10 16 7 23-3 5-8 8-11 12M54 110c-7 11-9 19-7 27" stroke="#2f755f" strokeWidth="8" strokeLinecap="round" /></svg>}
+function AfraniaPortrait(){return <svg className="h-[150px] w-full" viewBox="0 0 100 130" aria-hidden="true"><ellipse cx="50" cy="122" rx="26" ry="4" fill="#000" opacity="0.18" /><circle cx="50" cy="30" r="16" fill="#e0b59f" /><path d="M35 22q5-16 15-16 11 0 16 16-2 8-6 12H40q-5-4-5-12Z" fill="#2f2a2d" /><path d="M34 48h32l8 16-24 14-24-14Z" fill="#8f2f2f" stroke="#d0ad65" strokeWidth="1" /><path d="M40 48h20v16H40Z" fill="#f0f0ee" /><path d="M38 78v22M62 78v22" stroke="#7b3434" strokeWidth="8" strokeLinecap="round" /><path d="M38 99l-5 20M62 99l5 20" stroke="#6d4d37" strokeWidth="6" strokeLinecap="round" /><path d="M27 61l-9 14M73 61l9 14" stroke="#e0b59f" strokeWidth="6" strokeLinecap="round" /></svg>}
+function FreedGirlPortrait(){return <svg className="h-[150px] w-full" viewBox="0 0 100 130" aria-hidden="true"><ellipse cx="50" cy="122" rx="26" ry="4" fill="#000" opacity="0.18" /><circle cx="50" cy="30" r="16" fill="#ddb49a" /><path d="M35 20q7-14 15-14 11 0 15 14-1 8-5 12H40q-5-4-5-12Z" fill="#6c4a34" /><path d="M33 48h34l8 14-25 16-25-16Z" fill="#a88144" stroke="#d0ad65" strokeWidth="1" /><path d="M38 78v22M62 78v22" stroke="#8a6d3d" strokeWidth="8" strokeLinecap="round" /><path d="M38 99l-5 20M62 99l5 20" stroke="#6d4d37" strokeWidth="6" strokeLinecap="round" /><path d="M27 61l-8 15M73 61l8 15" stroke="#ddb49a" strokeWidth="6" strokeLinecap="round" /></svg>}
+function StatueIllustration({className=''}){return <svg className={className} viewBox="0 0 80 100" aria-hidden="true"><path d="M28 8h24l-3 8H31Z" fill="#948e86" /><path d="M22 18h36v15H22Z" fill="#7c776f" /><path d="M28 33v35M40 33v35M52 33v35" stroke="#67635d" strokeWidth="6" strokeLinecap="round" /><path d="M18 68h44v12H18Z" fill="#5d5a55" /><path d="M14 80h52v10H14Z" fill="#47433f" /></svg>}
+function SpeakerAvatar({speaker}){if(speaker==='Medusa')return <div className="w-[62px] rounded-xl border border-[#2f755f]/40 bg-[#121722] p-1"><MedusaIllustration className="h-[70px] w-full" /></div>;return <div className="w-[62px] rounded-xl border border-[#8b6f3d]/40 bg-[#121722] p-1"><AfraniaPortrait /></div>}
+function AfraniaArenaGuide(){return <div className="absolute left-5 top-5 z-10 hidden max-w-[118px] rounded-2xl border border-[#8b6f3d]/35 bg-[#070b12]/55 p-2 backdrop-blur-md xl:block"><AfraniaPortrait /><p className="mt-2 text-center text-[11px] text-[#f4e5c2]">Afrania</p></div>}
+
+function SoundToggle({ settings }) { return <button onClick={settings.toggleSound} className={`min-h-11 rounded-xl border border-[#5c4a2a] bg-[#151b28] px-3 text-sm font-semibold text-[#f2dfb4] hover:bg-[#20283a] ${INTERACTIVE}`} type="button" aria-pressed={settings.soundEnabled} aria-label={settings.soundEnabled ? 'Silenciar sonido' : 'Activar sonido'}><span className="flex items-center gap-2">{settings.soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}<span className="hidden sm:inline">{settings.soundEnabled ? 'Sonido' : 'Silencio'}</span></span></button> }
+function PrimaryButton({children,onClick,className=''}){return <button onClick={onClick} className={`min-h-12 rounded-xl border border-[#d0ad65]/70 bg-[#2b2315] px-5 text-sm font-semibold text-[#f4e5c2] hover:bg-[#3a2e1b] ${INTERACTIVE} ${className}`} type="button">{children}</button>}
+function SecondaryButton({children,onClick}){return <button onClick={onClick} className={`min-h-12 rounded-xl border border-[#5d4d85]/70 bg-[#1b1025] px-5 text-sm font-semibold text-[#d8c6ff] hover:bg-[#261735] ${INTERACTIVE}`} type="button">{children}</button>}
+function GhostButton({children,onClick}){return <button onClick={onClick} className={`min-h-12 rounded-xl border border-[#303643] bg-[#151b28] px-5 text-sm font-semibold text-stone-200 hover:bg-[#20283a] ${INTERACTIVE}`} type="button">{children}</button>}
+function IconButton({children,onClick,label}){return <button onClick={onClick} className={`flex min-h-11 items-center justify-center rounded-xl border border-[#5c4a2a] bg-[#151b28] px-3 text-[#f2dfb4] hover:bg-[#20283a] ${INTERACTIVE}`} aria-label={label} type="button">{children}</button>}
+function MiniActionButton({label,onClick,icon}){return <button onClick={onClick} className={`min-h-11 rounded-xl border border-[#8b6f3d]/70 bg-[#151b28] px-3 text-xs font-semibold text-[#f4e5c2] hover:bg-[#20283a] ${INTERACTIVE}`} type="button"><span className="flex items-center justify-center gap-1.5">{icon}{label}</span></button>}
+function Tag({text}){return <span className="rounded-full border border-[#8b6f3d]/55 bg-[#241c13]/70 px-3 py-1 text-[11px] uppercase tracking-[0.14em] text-[#f4e5c2]">{text}</span>}
+function InfoBlock({title,text}){return <div><p className="font-serif text-lg text-[#f4e5c2]">{title}</p><p className="mt-2 text-sm leading-relaxed text-stone-300">{text}</p></div>}
+function Panel({children}){return <section className="rounded-2xl border border-[#7e6237]/45 bg-[#101522]/85 p-4 shadow-xl shadow-black/25 backdrop-blur-md">{children}</section>}
+function ControlCard({keyText,label,icon}){return <div className="rounded-xl border border-[#303643] bg-[#0b101a]/80 p-3 transition hover:border-[#8b6f3d]/60 hover:bg-[#111827]"><div className="mb-2 flex items-center justify-between gap-2">{icon}<span className="rounded-md border border-[#5c4a2a] px-2 py-1 text-[11px] text-[#f4e5c2]">{keyText}</span></div><p className="text-sm text-stone-300">{label}</p></div>}
+function ToggleRow({ label, description, checked, disabled = false, onChange }){return <button type="button" onClick={disabled?undefined:onChange} disabled={disabled} className={`w-full rounded-xl border border-[#303643] bg-[#0b101a]/75 p-3 text-left hover:border-[#8b6f3d]/60 disabled:cursor-not-allowed disabled:opacity-70 ${INTERACTIVE}`} aria-pressed={checked}><div className="flex items-center justify-between gap-3"><div><p className="text-sm font-semibold text-[#f4e5c2]">{label}</p><p className="mt-1 text-xs leading-relaxed text-stone-400">{description}</p></div><span className={`flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition ${checked?'border-[#d0ad65] bg-[#2b2315]':'border-[#454b58] bg-[#151b28]'}`}><span className={`h-4 w-4 rounded-full transition ${checked?'translate-x-5 bg-[#d0ad65]':'bg-stone-500'}`} /></span></div></button>}
+function StatusPill({label,value,tone}){const cls=tone==='green'?'border-[#2f755f]/60 text-[#b7d2bf]':tone==='red'?'border-[#7d3636]/60 text-[#e0aaa0]':tone==='purple'?'border-[#5d4d85]/60 text-[#d8c6ff]':'border-[#d0ad65]/60 text-[#f4e5c2]';return <div className={`flex min-w-0 items-center gap-2 rounded-full border bg-[#070b12]/70 px-3 py-1 text-xs ${cls}`}><span className="shrink-0 text-stone-500">{label}</span><span className="truncate font-semibold">{value}</span></div>}
+function ResultCard({title,children}){return <div className="rounded-2xl border border-[#303643] bg-[#0b101a]/75 p-4"><div className="mx-auto max-w-[120px]">{children}</div><p className="mt-2 text-center font-serif text-lg text-[#f4e5c2]">{title}</p></div>}
